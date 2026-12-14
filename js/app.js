@@ -2178,7 +2178,7 @@ function sanitizeSong(s) {
     sections = linesToSections(lines, meta);
   } else return null;
   const st = s.style || {};
-  return { title: String(s.title || ''), artist: String(s.artist || ''), key: s.key ? normKey(s.key) : '', meta, style: { font: String(st.font || ''), chordFont: st.chordFont ? String(st.chordFont) : '' }, file: s.file ? String(s.file) : '', fileHash: s.fileHash ? String(s.fileHash) : '', transpose: clamp(Math.round(+s.transpose || 0), -11, 11), sections: sections.length ? sections : [mkSection('')] };
+  return { title: String(s.title || ''), artist: String(s.artist || ''), key: s.key ? normKey(s.key) : '', meta, style: { font: String(st.font || ''), chordFont: st.chordFont ? String(st.chordFont) : '' }, file: s.file ? String(s.file) : '', fileHash: s.fileHash ? String(s.fileHash) : '', transpose: clamp(Math.round(+s.transpose || 0), -11, 11), sections: sections.length ? sections : [mkSection('')], ...(s.lsh ? { lsh: String(s.lsh) } : {}), ...(s.lshMedley ? { lshMedley: String(s.lshMedley) } : {}) };
 }
 /** tab blocks from storage / files / backups: keep only well-formed data */
 function sanitizeTabs(t) {
@@ -2631,7 +2631,7 @@ $('#scrim').addEventListener('click', closeDrawer);
 function renderLibPage() {
   const q = $('#lp-q').value.trim().toLowerCase(), by = $('#lp-sort').value;
   const key = v => (by === 'artist' ? (v.song.artist || '') + ' ' : '') + (v.song.title || '');
-  const items = Object.entries(libCache).filter(([, v]) => v && v.song)
+  const items = Object.entries(libCache).filter(([, v]) => v && v.song && !v.song.lshMedley)
     .filter(([, v]) => !q || ((v.song.title || '') + ' ' + (v.song.artist || '')).toLowerCase().includes(q))
     .sort((a, b) => by === 'recent' ? (b[1].updated || 0) - (a[1].updated || 0) : key(a[1]).localeCompare(key(b[1]), 'th'));
   $('#lp-list').innerHTML = items.length ? items.map(([id, v]) => {
@@ -2698,12 +2698,12 @@ $('#p-lprow').addEventListener('click', e => {
 /* ---------- sets: ordered song lists (drawer tab "Sets"), played with edge taps / swipes ---------- */
 let sets = [], drTab = 'songs', drSet = null, setPlay = null;   // setPlay: { id, i } while reading a set
 const saveSets = () => idb.set('sets', sets);
-const setById = id => sets.find(x => x.id === id);
+const setById = id => id === 'lsh' ? lshSet : sets.find(x => x.id === id);
 const setSongs = st => st.songs.filter(id => libCache[id]);         // songs deleted from the library drop out
 function showDrTab(t) {
   drTab = t; $$('.dr-tabs [data-drtab]').forEach(b => b.classList.toggle('on', b.dataset.drtab === t));
-  $('#dr-songs').classList.toggle('hide', t !== 'songs'); $('#dr-sets').classList.toggle('hide', t !== 'sets');
-  if (t === 'sets') renderSets(); else renderLibPage();
+  $('#dr-songs').classList.toggle('hide', t !== 'songs'); $('#dr-sets').classList.toggle('hide', t !== 'sets'); $('#dr-lsh').classList.toggle('hide', t !== 'lsh');
+  if (t === 'sets') renderSets(); else if (t === 'lsh') lshOpen(); else renderLibPage();
 }
 $$('.dr-tabs [data-drtab]').forEach(b => b.addEventListener('click', () => showDrTab(b.dataset.drtab)));
 function renderSets() {
@@ -2755,7 +2755,7 @@ function openSetAdd() {
 }
 function renderSetAdd() {
   const q = $('#sa-q').value.trim().toLowerCase();
-  const all = Object.entries(libCache).filter(([, v]) => v && v.song && (!q || ((v.song.title || '') + ' ' + (v.song.artist || '')).toLowerCase().includes(q)))
+  const all = Object.entries(libCache).filter(([, v]) => v && v.song && !v.song.lshMedley && (!q || ((v.song.title || '') + ' ' + (v.song.artist || '')).toLowerCase().includes(q)))
     .sort((a, b) => (a[1].song.title || '').localeCompare(b[1].song.title || '', 'th'));
   const row = (sg, extra) => `<div class="lt"><b>${esc(sg.title || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key].filter(Boolean).join(' · '))}</span></div>${extra}`;
   $('#sa-all').innerHTML = all.map(([id, v]) => { const n = saList.filter(x => x === id).length; return `<div class="sa-row" data-sa-add="${id}">${row(v.song, n ? `<span class="sa-cnt">✓${n > 1 ? ' ×' + n : ''}</span>` : '')}</div>`; }).join('') || '<div class="lp-empty">ไม่พบเพลง</div>';
@@ -2780,12 +2780,210 @@ $('#sa-set').addEventListener('pointerdown', e => {
 });
 $('#sa-ok').addEventListener('click', () => { const st = setById(drSet); if (st) { st.songs = saList.slice(); st.updated = Date.now(); saveSets(); } closeModal('m-setadd'); renderSets(); renderView(); });
 
+/* ---------- LSH: the band's live queue from Live Stage Hub ----------
+   Same origin as LSH (teerat2539.github.io), so its login (localStorage 'lsh_session') is read directly.
+   Read-only: the queue streams over Firebase REST (EventSource); songs missing here are copied in once
+   (band's own chords songContent/{id} first, else the chord bank), then the local copy always wins. */
+const LSH_DB = 'https://pgl8vtb-default-rtdb.asia-southeast1.firebasedatabase.app', LSH_CHORDS = 'https://live-stage-chords-default-rtdb.asia-southeast1.firebasedatabase.app';
+const lshUrl = (db, path) => db + '/' + path.split('/').map(encodeURIComponent).join('/') + '.json';
+const lshGet = async (db, path) => { const r = await fetch(lshUrl(db, path)); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const lshSet = { id: 'lsh', name: 'LSH', songs: [] };
+const lsh = { band: '', items: [], at: 0, live: false, es: null, map: [], busy: new Set(), none: new Set() };
+const lshNorm = s => String(s || '').toLowerCase().replace(/[\s\-–—_.,'"()!?]/g, '');
+const lshSemis = (from, to) => (((parseKey(to).idx - parseKey(from).idx) % 12 + 12) % 12 + 17) % 12 - 5;
+function lshSession() {
+  try { const s = JSON.parse(localStorage.getItem('lsh_session') || 'null'); return s && s.userType === 'member' && s.username && +s.expiresAt > Date.now() ? s : null; } catch (e) { return null; }
+}
+const lshBands = s => [...new Set([s.room, ...(s.bands || [])].filter(Boolean))];
+function lshQueue(q) {
+  let a = (q && q.songs) || [];
+  if (!Array.isArray(a)) a = Object.keys(a).sort((x, y) => x - y).map(k => a[k]);
+  return a.filter(x => x && x.status !== 'removed' && x.type !== 'dummy_start' && x.type !== 'dummy_end')
+    .map(x => ({ id: String(x.id || ''), songId: String(x.songId || ''), title: String(x.title || ''), artist: String(x.artist || ''), key: x.key && x.key !== '-' ? String(x.key) : '',
+      type: x.type === 'break' ? 'break' : 'song', parts: Array.isArray(x.parts) && x.parts.length ? x.parts.filter(p => p && p.songId) : null }));
+}
+function lshMark(id, sid) { const e = libCache[id]; e.song.lsh = sid; if (id === songId) song.lsh = sid; libPut(id, { song: e.song, updated: e.updated }); }
+/** local song for an LSH song id: linked before, else same title (+ artist) — linked from then on */
+function lshFind(sid, title, artist) {
+  const ids = Object.keys(libCache).filter(id => libCache[id] && libCache[id].song);
+  let hit = ids.find(id => libCache[id].song.lsh === sid); if (hit || !title) return hit || null;
+  const t = lshNorm(title), a = lshNorm(artist);
+  hit = ids.find(id => { const s = libCache[id].song; return !s.lsh && !s.lshMedley && lshNorm(s.title) === t && (!a || !s.artist || lshNorm(s.artist) === a); });
+  if (hit) lshMark(hit, sid);
+  return hit || null;
+}
+/** LSH lines {c: chord line, l: lyrics, a: chord offsets in l} → FretFlow lines (columns are graphemes) */
+function lshLines(lines) {
+  const out = [];
+  (lines || []).forEach(ln => {
+    if (!ln) return;
+    const c = String(ln.c || '').replace(/\[([x×X]\s?\d+)\]/g, ' $1 '), l = String(ln.l || ''), a = Array.isArray(ln.a) ? ln.a : null;
+    const cl = c.trim() ? analyzeChordLine(c) : null, chs = cl ? cl.chords.filter(x => !isBar(x.text)) : [];
+    if (cl && l && a && a.length === chs.length && chs.length) {
+      const pos = a.map(x => gLen(l.slice(0, +x || 0))), g = graphemes(l);
+      let j = 0; const placed = cl.chords.map(x => {
+        if (!isBar(x.text)) return { col: pos[j++], text: x.text };
+        // a bar sits between its two chords in the same proportion as on the chord line
+        const p = chs[j - 1], q = chs[j];
+        const lo = p ? pos[j - 1] + 1 : 0, hi = q ? pos[j] - 1 : Infinity;
+        const want = !p ? pos[0] - (q.col - x.col) : !q ? pos[j - 1] + (x.col - p.col) : pos[j - 1] + Math.round((x.col - p.col) * (pos[j] - pos[j - 1]) / Math.max(1, q.col - p.col));
+        // never inside a word (Thai would split): the nearest space between the chords, past the lyrics, or dropped
+        let best = -1; for (let k = lo; k <= Math.min(hi, g.length); k++) if ((k === g.length || g[k] === ' ' || (!p && k === 0)) && (best < 0 || Math.abs(k - want) < Math.abs(best - want))) best = k;
+        if (best < 0 && !q && want >= g.length) best = want;
+        return best < 0 ? null : { col: best, text: x.text };
+      }).filter(Boolean);
+      out.push(mkLine(l, normalizeChords(placed)));
+      cl.repeats.forEach(r => out.push(mkLine('{c: ' + r + '}')));
+    } else if (c.trim() || l.trim()) out.push(...importText([c, l].filter(x => x.trim()).join('\n')).lines);
+  });
+  return out;
+}
+function lshToSong(rec, sid, title, artist) {
+  const s = blankSong(); s.title = title || rec.t || ''; s.artist = artist || rec.a || ''; s.key = rec.k ? normKey(rec.k) : ''; s.lsh = sid;
+  if (rec.ts) s.meta.time = String(rec.ts); if (+rec.b > 0) s.meta.tempo = String(rec.b);
+  // through the importer's own section step, so repeat marks ([x2]) become "(2 times)" as on any import
+  const lines = (rec.s || []).filter(x => x && !x.div).flatMap(x => [mkLine('{c: ' + String(x.name || '').replace(/[{}]/g, '') + '}'), ...lshLines(x.lines), mkLine('')]);
+  s.sections = linesToSections(lines, {}); s.sections.forEach(x => x.lines.forEach(barsFromLyrics));
+  return sanitizeSong(s);
+}
+/** copy in queue songs this device doesn't have yet (once each) */
+async function lshFill() {
+  if (!navigator.onLine) return;
+  const want = [];
+  lsh.items.forEach(it => { if (it.type !== 'song') return; if (it.parts) it.parts.forEach(p => want.push({ sid: String(p.songId) })); else if (it.songId) want.push({ sid: it.songId, title: it.title, artist: it.artist }); });
+  const todo = want.filter(w => !lsh.busy.has(w.sid) && !lsh.none.has(w.sid) && !lshFind(w.sid, w.title, w.artist));
+  if (!todo.length) return;
+  todo.forEach(w => lsh.busy.add(w.sid)); lshRender();
+  for (const w of todo) {
+    try {
+      const [sg, own] = await Promise.all([lshGet(LSH_DB, 'songs/' + w.sid), lshGet(LSH_DB, 'songContent/' + w.sid)]);
+      const meta = sg || {};
+      if (!lshFind(w.sid, w.title || meta.title, w.artist || meta.artist)) {
+        const rec = own && own.s ? own : meta.bk ? await lshGet(LSH_CHORDS, 'chordBank/' + meta.bk) : null;
+        if (rec && rec.s) libPut(newSongId(), { song: lshToSong(rec, w.sid, w.title || meta.title, w.artist || meta.artist), updated: Date.now() });
+        else lsh.none.add(w.sid);
+      }
+    } catch (e) {}   // offline / slow: tried again on the next queue change
+    lsh.busy.delete(w.sid);
+  }
+  lshSync(false);
+}
+function lshPickSec(src, x) {
+  const n = String(x.n || '').trim().toLowerCase(), i = +x.i || 0;
+  const c = src.sections.map((sc, k) => [sc, k]).filter(([sc]) => n && sc.name.trim().toLowerCase() === n);
+  return c.length ? c.sort((p, q) => Math.abs(p[1] - i) - Math.abs(q[1] - i))[0][0] : src.sections[i] || null;
+}
+/** a medley = one page: the chosen sections of each song, each song in its queue key */
+function lshMedley(it) {
+  const id = 'lshm_' + lshNorm(lsh.band) + '_' + it.id, s = blankSong(); s.title = it.title || 'เมดเลย์'; s.lshMedley = it.id; s.sections = [];
+  it.parts.forEach((pt, pi) => {
+    const lid = lshFind(String(pt.songId)), src = lid && libCache[lid].song; if (!src) return;
+    const secs = (pt.secs && pt.secs.length ? pt.secs.map(x => lshPickSec(src, x)) : src.sections).filter(Boolean);
+    const n = pt.key && src.key ? lshSemis(src.key, pt.key) : 0, pk = src.key ? (n ? transposeKey(src.key, n) : src.key) : '';
+    secs.forEach((sc, k) => {
+      const c = JSON.parse(JSON.stringify(sc)); c.id = 'm' + pi + '_' + k;
+      if (k === 0) c.name = src.title + (c.name ? ' · ' + c.name : '');
+      const sk = c.key ? transposeKey(c.key, n) : pk; transposeSection(c, n, sk); c.key = sk;
+      s.sections.push(c);
+    });
+    if (!s.key) s.key = pk;
+  });
+  if (!s.sections.length) return null;
+  s.sections.forEach(c => { if (c.key === s.key) c.key = ''; });
+  const s2 = sanitizeSong(s);
+  libPut(id, { song: s2, updated: Date.now() });
+  // shortcut: rebuilt on every queue change, so edits made on the medley page itself are replaced — edit the songs instead
+  if (id === songId && JSON.stringify(s2.sections) !== JSON.stringify(song.sections)) { song = sanitizeSong(s2); renderView(); }
+  return id;
+}
+/** queue → the 'lsh' set played like any set (edge taps / swipes) */
+function lshSync(fill = true) {
+  lsh.map = []; lshSet.songs = [];
+  lsh.items.forEach(it => {
+    if (it.type !== 'song') return;
+    const id = it.parts ? lshMedley(it) : it.songId ? lshFind(it.songId, it.title, it.artist) : null;
+    if (id) { lsh.map.push(it); lshSet.songs.push(id); }
+  });
+  lshSet.name = 'LSH · ' + lsh.band;
+  // medley pages that left the live queue are dropped
+  const mp = 'lshm_' + lshNorm(lsh.band) + '_';
+  if (lsh.live) Object.keys(libCache).forEach(id => { if (id.startsWith(mp) && id !== songId && !lshSet.songs.includes(id)) libDel(id); });
+  if (setPlay && setPlay.id === 'lsh') {
+    const k = lshSet.songs.indexOf(songId);
+    if (k < 0) setPlay = null; else { setPlay.i = k; lshKey(); }
+    renderView();
+  }
+  lshRender();
+  if (fill) lshFill();
+}
+/** the open song follows the key chosen in the queue (medleys are built in their keys already) */
+function lshKey() {
+  const it = setPlay && setPlay.id === 'lsh' && lsh.map[setPlay.i];
+  if (!it || it.parts || !it.key || !song.key) return;
+  const n = lshSemis(song.key, it.key); if (n !== ui.transpose) { ui.transpose = n; scheduleSave(); }
+}
+function lshSetQueue(q) {
+  lsh.items = lshQueue(q); lsh.at = Date.now(); lsh.live = true;
+  try { localStorage.setItem('fretflow:lsh:q:' + lsh.band, JSON.stringify({ items: lsh.items, at: lsh.at })); } catch (e) {}
+  lshSync();
+}
+function lshConnect(band) {
+  if (lsh.es) { lsh.es.close(); lsh.es = null; }
+  lsh.band = band; lsh.live = false; lsh.items = []; lsh.at = 0;
+  try { const c = JSON.parse(localStorage.getItem('fretflow:lsh:q:' + band) || 'null'); if (c) { lsh.items = c.items || []; lsh.at = c.at || 0; } } catch (e) {}
+  lshSync(false);
+  const path = 'rooms/' + band + '/queue', es = new EventSource(lshUrl(LSH_DB, path)); lsh.es = es;
+  const on = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } if (lsh.es !== es) return;
+    if (d.path === '/') lshSetQueue(d.data); else lshGet(LSH_DB, path).then(q => { if (lsh.es === es) lshSetQueue(q); }).catch(() => {}); };
+  es.addEventListener('put', on); es.addEventListener('patch', on);
+  es.onerror = () => { if (lsh.es === es) { lsh.live = false; lshRender(); } };   // EventSource reconnects by itself
+}
+function lshOpen() {
+  const s = lshSession();
+  if (!s) {
+    if (lsh.es) { lsh.es.close(); lsh.es = null; }
+    $('#lsh-head').innerHTML = '<b>LSH</b>';
+    $('#lsh-list').innerHTML = `<div class="lp-empty">ล็อกอินแอป LSH ด้วย Username และ PIN ของสมาชิกก่อน<br>แล้วกลับมาที่แท็บนี้<br><br><a class="btn" href="../live-stage-hub/" target="_blank" rel="noopener">${I('open_in_new', '↗')} เปิดแอป LSH</a></div>`;
+    return;
+  }
+  const bands = lshBands(s); let b = localStorage.getItem('fretflow:lshBand');
+  if (!bands.includes(b)) b = s.room || bands[0];
+  if (b !== lsh.band || !lsh.es) lshConnect(b); else lshRender();
+}
+function lshRender() {
+  if (drTab !== 'lsh') return;
+  const s = lshSession(); if (!s) return lshOpen();
+  const bands = lshBands(s), t = lsh.at ? new Date(lsh.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('#lsh-head').innerHTML = (bands.length > 1 ? `<select class="inp lsh-band" id="lsh-band">${bands.map(x => `<option${x === lsh.band ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<b class="st-name">${esc(lsh.band)}</b>`)
+    + `<span class="sp"></span><span class="lsh-st${lsh.live ? ' on' : ''}">${lsh.live ? 'คิวสด' : 'ออฟไลน์' + (t ? ' · คิวเมื่อ ' + t : '')}</span>`;
+  let n = 0;
+  $('#lsh-list').innerHTML = lsh.items.length ? lsh.items.map(it => {
+    if (it.type === 'break') return `<div class="lsh-brk">${esc(it.title || 'พัก')}</div>`;
+    n++;
+    const k = lsh.map.indexOf(it), id = k >= 0 ? lshSet.songs[k] : null, sg = id && libCache[id].song;
+    const tabs = sg ? sg.sections.reduce((m, x) => m + (x.tabs || []).length, 0) : 0;
+    const sids = it.parts ? it.parts.map(p => String(p.songId)) : [it.songId];
+    const note = id ? '' : sids.some(x => lsh.busy.has(x)) ? 'กำลังดึงคอร์ด…' : sids.every(x => lsh.none.has(x)) ? 'ไม่มีคอร์ดใน LSH' : 'ยังไม่มีในเครื่อง · ต่อเน็ตเพื่อดึงคอร์ด';
+    const sub = it.parts ? 'เมดเลย์ ' + it.parts.length + ' เพลง' : [it.artist, it.key && 'Key ' + it.key].filter(Boolean).join(' · ');
+    return `<div class="lp-row${id ? '' : ' off'}${setPlay && setPlay.id === 'lsh' && setPlay.i === k ? ' cur' : ''}" data-lsh-i="${k}"><span class="st-n">${n}</span><div class="lt"><b>${esc(it.title || 'ไม่มีชื่อเพลง')}</b><span>${esc(note || sub)}</span></div>${tabs ? '<span class="lp-tab">TAB</span>' : ''}</div>`;
+  }).join('') : `<div class="lp-empty">${lsh.live ? 'คิวของวงนี้ยังว่าง' : 'ยังไม่มีคิวในเครื่อง — ต่อเน็ตเพื่อโหลดคิว'}</div>`;
+}
+$('#lsh-head').addEventListener('change', e => { if (e.target.id === 'lsh-band') { localStorage.setItem('fretflow:lshBand', e.target.value); lshConnect(e.target.value); } });
+$('#lsh-list').addEventListener('click', e => {
+  const r = e.target.closest('[data-lsh-i]'); if (!r) return;
+  const k = +r.dataset.lshI; if (k < 0) return toast('เพลงนี้ยังไม่มีคอร์ดในเครื่อง', true);
+  playSet('lsh', k);
+});
+// came back from logging in to LSH (other tab / app)
+window.addEventListener('storage', e => { if (e.key === 'lsh_session' && drTab === 'lsh') lshOpen(); });
+window.addEventListener('focus', () => { if (drTab === 'lsh') lshOpen(); });
+
 /* reading a set: the outer quarter of the screen (tap) or a sideways swipe moves to the previous / next song */
 function playSet(id, i) {
   const st = setById(id), ids = st ? setSongs(st) : []; if (!ids.length) return;
   i = Math.max(0, Math.min(ids.length - 1, i));
   if (!openSong(ids[i])) return;
-  setPlay = { id, i }; closeDrawer(); go('view'); scrollToggle(false); $('#vw-scroll').scrollTop = 0;
+  setPlay = { id, i }; if (id === 'lsh') lshKey(); closeDrawer(); go('view'); scrollToggle(false); $('#vw-scroll').scrollTop = 0;
 }
 function setStep(d) {
   const st = setPlay && setById(setPlay.id); if (!st) return;

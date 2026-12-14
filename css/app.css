@@ -500,3 +500,11 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .ai-status:empty{display:none}
 .dlg-actions .sp{flex:1}
 #ai-prov{margin:2px 0 8px}
+
+/* LSH queue tab */
+.lp-row.off{opacity:.55}
+.lsh-brk{padding:6px 16px 0;font-size:13px;font-weight:700;color:var(--muted)}
+.lsh-st{font-size:13px;color:var(--muted);padding-right:8px;white-space:nowrap}
+.lsh-st.on{color:var(--accent)}
+.lsh-st.on::before{content:'● '}
+.lsh-band{min-width:0;max-width:60%;font-weight:700}
