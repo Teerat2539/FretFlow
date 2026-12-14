@@ -599,8 +599,7 @@ function ensureValid() {
 /* Visual layout of one pair. Every chord stays on its own syllable (anchor = .col):
    - a long chord name pushes the lyrics apart ("pre-gap") so the next chord can still sit on its syllable
    - chained chords [Amaj7] [C#m] [Bm] make the anchor syllable wait under the last one (chain gap)
-   - while the chord caret is just past a chord whose name covers the next syllables, a temporary gap
-     opens so "Bbm |" points at the syllable after the anchor */
+   Moving the caret never opens a gap (it made the lyrics jump and split Thai words). */
 function layoutLine(line, s, l) {
   const ch = line.chords, gaps = [], groups = []; let shift = 0, maxEnd = 0, k = 0, prevEnd = -1;
   const caretHere = cur.row === 'chord' && cur.s === s && cur.l === l;
@@ -617,16 +616,11 @@ function layoutLine(line, s, l) {
     if (G > 0) gaps.push({ a: head.col, G });
     shift += G; prevEnd = lastEnd; maxEnd = lastEnd;
     groups.push({ a: head.col, from: ch[k].vc, to: lastEnd });
-    // temporary gap after this chord while the caret is past its end
-    const nextHead = ch[j], nextG = head.col + 1, nextV = nextG + shift;
-    if (caretHere && cur.col > lastEnd && nextV <= lastEnd && (!nextHead || (nextHead.col > nextG && cur.col < Math.max(nextHead.col + shift, lastEnd + 1)))) {
-      const T = lastEnd + 1 - nextV; gaps.push({ a: nextG, G: T }); shift += T;
-    }
     k = j;
   }
   const V = g => { let s2 = 0; for (const x of gaps) if (x.a <= g) s2 += x.G; return g + s2; };
-  const inv = c => {
-    for (const gr of groups) if (c >= gr.from && c <= gr.to) return { g: gr.a, chord: true };   // on / at the end of a chord → its syllable
+  const inv = (c, raw) => {   // raw: ignore chord names, map to the lyric column itself (chord dragging)
+    if (!raw) for (const gr of groups) if (c >= gr.from && c <= gr.to) return { g: gr.a, chord: true };   // on / at the end of a chord → its syllable
     let off = 0; for (const x of gaps) { const st = x.a + off; if (c < st) return { g: c - off }; if (c < st + x.G) return { g: x.a, gap: true }; off += x.G; } return { g: c - off };
   };
   return { V, inv, chordEnd: maxEnd };
@@ -734,7 +728,21 @@ function secHTML(si, dname) {
   }
   return h + '</div>';
 }
+/** re-render only these pairs [[s, l], …] (caret moves, chord drag); false if a full render is needed */
+let shownSel = false, shownAt = null;
+function renderPairs(list) {
+  if (sel || shownSel) return false;
+  const els = list.map(([s, l]) => linesEl.querySelector(`.pair[data-s="${s}"][data-l="${l}"]`));
+  if (els.some(e => !e) || !LN(cur.s, cur.l)) return false;
+  const done = new Set();
+  els.forEach((e, k) => { const key = list[k].join(':'); if (done.has(key)) return; done.add(key); e.outerHTML = pairHTML(list[k][0], list[k][1]); });
+  shownAt = { s: cur.s, l: cur.l };
+  document.body.classList.toggle('mode-move', ui.move);
+  positionInput();
+  return true;
+}
 function renderEditor(scroll) {
+  shownSel = !!sel; shownAt = { s: cur.s, l: cur.l };
   let dirty = false;
   song.sections.forEach((s, si) => s.lines.forEach((_, li) => { if (extractInline(si, li)) dirty = true; }));
   if (dirty) { schedulePreview(); scheduleSave(); }
@@ -992,7 +1000,10 @@ function chordEnter() {
 function caretMoved(scroll = true) {
   let dirty = false;
   song.sections.forEach((s, si) => s.lines.forEach((_, li) => { if (extractInline(si, li)) dirty = true; }));
-  renderEditor(scroll); renderStatus(); renderBar();
+  const was = shownAt;
+  if (dirty || !was || !renderPairs([[was.s, was.l], [cur.s, cur.l]])) renderEditor(scroll);
+  else if (scroll) { const c = linesEl.querySelector('.pair .crow .caret, .pair .lrow .lcaret'); if (c) c.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  renderStatus(); renderBar();
   if (dirty) { schedulePreview(); scheduleSave(); }
 }
 function setCaret(s, l, row, col) { cur.s = s; cur.l = l; cur.row = row; cur.col = col; ensureValid(); }
@@ -1582,17 +1593,21 @@ function startChordDrag(e, h) {
 function dragChordTo(e) {
   if (!cdrag.moved && Math.hypot(e.clientX - cdrag.x0, e.clientY - cdrag.y0) < 4) return;
   const h = pairAtPoint(e.clientX, e.clientY); if (!h) return;
-  const vcol = Math.max(0, Math.round(h.x / cellW) - cdrag.grabOff), key = h.s + ':' + h.l + ':' + vcol;
+  const vcol = Math.max(0, Math.floor(h.x / cellW) - cdrag.grabOff), lk = h.s + ':' + h.l, tl = LN(h.s, h.l);
+  // x → syllable from the line as it looked when the finger entered it: gaps the dragged chord opens don't feed back (no jitter)
+  if (!cdrag.base || cdrag.base.k !== lk) cdrag.base = { k: lk, inv: layoutLine(tl, h.s, h.l).inv };
+  const g = Math.max(0, cdrag.base.inv(vcol, true).g), key = lk + ':' + g;
   if (key === cdrag.key) return; cdrag.key = key;
-  const src = LN(cdrag.s, cdrag.l);
+  const src = LN(cdrag.s, cdrag.l), from = [cdrag.s, cdrag.l];
   for (const t of cdrag.grp) { const ix = src.chords.indexOf(t); if (ix >= 0) src.chords.splice(ix, 1); }
   normalizeChords(src.chords);
-  const tl = LN(h.s, h.l), g = layoutLine(tl, h.s, h.l).inv(vcol).g;
   cdrag.grp.forEach((t, q) => { t.col = g; if (q === 0) delete t.chain; else t.chain = true; });
   tl.chords.push(...cdrag.grp); normalizeChords(tl.chords);
   cdrag.s = h.s; cdrag.l = h.l; cdrag.moved = true;
   cur.s = h.s; cur.l = h.l; layoutLine(tl, h.s, h.l); cur.col = cdrag.grp[0].vc;
-  renderEditor(false); renderStatus(); schedulePreview();
+  const was = shownAt;
+  if (!renderPairs([from, [h.s, h.l]].concat(was ? [[was.s, was.l]] : []))) renderEditor(false);
+  renderStatus(); schedulePreview();
   const pe = linesEl.querySelector(`.pair[data-s="${h.s}"][data-l="${h.l}"]`); if (pe) pe.classList.add('dragging');
 }
 function endChordDrag() {

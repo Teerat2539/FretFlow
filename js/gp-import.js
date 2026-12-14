@@ -107,10 +107,20 @@
       <div class="find-grid"><label>แทร็ก (ไลน์หลัก)</label><select class="inp" id="gp-tr">${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
       <label>ไลน์ประสาน</label><select class="inp" id="gp-h"><option value="">ไม่มี</option>${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
       <label>จากห้อง</label><input class="inp" id="gp-a" type="number" min="1" max="${total}" value="1">
-      <label>ถึงห้อง</label><input class="inp" id="gp-b" type="number" min="1" max="${total}" value="${Math.min(total, 8)}"></div>
+      <label>ถึงห้อง</label><input class="inp" id="gp-b" type="number" min="1" max="${total}" value="${Math.min(total, 8)}">
+      <label>จำนวนห้อง</label><input class="inp" id="gp-n" type="number" min="1" max="${total}" value="${Math.min(total, 8)}"></div>
       <p class="sub">แทปที่ได้จะเป็น 1 บล็อกใต้ท่อนที่เลือกไว้ แก้ไขต่อได้ในตาราง · ไฟล์นี้เก็บไว้กับเพลงแล้ว ครั้งหน้าแค่ใส่เลขห้อง</p>
       <div class="dlg-actions"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>นำเข้า</button></div></div>`;
     document.body.appendChild(m);
+    // ถึงห้อง ↔ จำนวนห้อง follow each other; changing จากห้อง keeps the count
+    const ia = m.querySelector('#gp-a'), ib = m.querySelector('#gp-b'), inn = m.querySelector('#gp-n');
+    m.addEventListener('input', e => {
+      const a = +ia.value, b = +ib.value, n = +inn.value;
+      if (!a) return;
+      if (e.target === ib && b) inn.value = Math.max(1, b - a + 1);
+      else if ((e.target === inn || e.target === ia) && n) ib.value = Math.min(total, a + n - 1);
+    });
+    inn.addEventListener('change', () => { if (+ia.value && +ib.value) inn.value = Math.max(1, ib.value - ia.value + 1); });   // past the last bar → show the real count
     m.addEventListener('click', e => {
       if (e.target.closest('[data-x]')) return m.remove();
       if (e.target.closest('[data-new]')) { m.remove(); return file.repick(); }
