@@ -1560,7 +1560,7 @@ let tabAddSi = 0;
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tabline],[data-tabtog],[data-tabedit],[data-tabdel],[data-addtab]'); if (!t) return;
   if (t.dataset.tabline) { const [si, id, li, d] = t.dataset.tabline.split(':'); setLineBars(+si, id, +li, +d); return; }
-  if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk), gpStore()); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
+  if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk), gpStore()); } else if (k === 'ai') { const si = tabAddSi; FFAiTab.start(blk => openTabEditor(si, null, { block: blk })); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
   const [si, id] = (t.dataset.tabtog || t.dataset.tabedit || t.dataset.tabdel).split(':');
   if (t.dataset.tabtog) toggleTab(+si, id); else if (t.dataset.tabedit) openTabEditor(+si, id); else deleteTab(+si, id);
 });
@@ -1881,7 +1881,7 @@ function toggleTab(si, id) { const b = findTab(si, id); if (!b) return; b.collap
 function allTabsCollapsed(v) { song.sections.forEach(s => (s.tabs || []).forEach(b => { b.collapsed = v; })); scheduleSave(); renderEditor(false); renderPreviewNow(); }
 function openTabEditor(si, id, opt = {}) {
   const s = song.sections[si]; if (!s) return;
-  const blk = id ? findTab(si, id) : FFTab.mkBlock(); if (!blk) return;
+  const blk = id ? findTab(si, id) : opt.block || FFTab.mkBlock(); if (!blk) return;
   ta.blur(); closeAllPops();
   FFTabEditor.open(blk, { tuning: song.meta.tuning, time: song.meta.time, text: opt.text, title: 'แทป · ' + (displayNames(song)[si] || 'ไม่ระบุท่อน'),
     onDone: nb => edit('tab', () => { const t = s.tabs || (s.tabs = []); const k = t.findIndex(b => b.id === nb.id); if (k >= 0) t[k] = nb; else t.push(nb); }) });

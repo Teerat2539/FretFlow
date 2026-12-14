@@ -236,6 +236,48 @@
     return block;
   }
 
+  /* ---------------- AI image reading ---------------- */
+  /** compact JSON an AI returns for a tab image → { block, rhythm, tempo } (null when nothing usable).
+      { rhythm:bool, time:[n,d], tempo, bars:[{ ts?, rs?, re?, beats:[{ d, dot?, t?, rest?, pm?, n:[{ s, f, x?, tie?, h?, sl?, b?, r?, pb?, v?, g?, nh?, gr? }] }] }] }
+      Everything is checked: this is untrusted model output. Without rhythm every beat becomes an 8th. */
+  function fromSimple(o) {
+    if (!o || !Array.isArray(o.bars)) return null;
+    const DURS = [1, 2, 4, 8, 16, 32, 64], AMT = [0.5, 1, 1.5, 2], rhythm = o.rhythm !== false;
+    const int = (v, a, b) => { v = Math.round(+v); return v >= a && v <= b ? v : null; };
+    const sig = v => (Array.isArray(v) && int(v[0], 1, 32) && [1, 2, 4, 8, 16, 32].includes(+v[1]) ? [+v[0], +v[1]] : null);
+    const block = mkBlock(); block.bars = [];
+    for (const b of o.bars) {
+      if (!b || !Array.isArray(b.beats)) continue;
+      const bar = { ts: sig(b.ts), beats: [] };
+      if (b.rs) bar.rs = true;
+      const re = int(b.re, 2, 99); if (re) bar.re = re;
+      for (const x of b.beats) {
+        if (!x) continue;
+        const bt = mkBeat(rhythm && DURS.includes(+x.d) ? +x.d : 8);
+        if (rhythm && (x.dot === 1 || x.dot === 2)) bt.dot = x.dot;
+        if (rhythm && TUP[x.t]) bt.tup = +x.t;
+        if (x.pm) bt.pm = true;
+        if (!x.rest && Array.isArray(x.n)) for (const n of x.n) {
+          const s = int(n && n.s, 1, 6), f = n && n.x ? 0 : int(n && n.f, 0, 30);
+          if (s == null || f == null || bt.notes.some(q => q.s === s)) continue;
+          const nt = { s, f };
+          if (n.x) nt.dead = true; if (n.tie) nt.tie = true; if (n.h) nt.hp = true; else if (n.sl) nt.sl = true;
+          if (+n.b > 0) nt.bend = { amt: AMT.reduce((a, c) => (Math.abs(c - n.b) < Math.abs(a - n.b) ? c : a)), type: (n.pb ? 'pb' : 'b') + (n.r ? 'r' : '') };
+          if (n.v) nt.vib = true; if (n.g) nt.ghost = true; if (n.nh) nt.harm = true;
+          const g = int(n.gr, 0, 30); if (g != null) nt.grace = { f: g };
+          bt.notes.push(nt);
+        }
+        bt.notes.sort((a, c) => a.s - c.s);
+        bar.beats.push(bt);
+      }
+      if (bar.beats.length) block.bars.push(bar);
+    }
+    if (!block.bars.length) return null;
+    const t = sig(o.time); if (t && !block.bars[0].ts) block.bars[0].ts = t;
+    const tempo = int(o.tempo, 20, 400); if (tempo) block.bars[0].tempo = tempo;
+    return { block, rhythm };
+  }
+
   /** small text dump (tests / clipboard): e|--0--h2--| per bar, no rhythm */
   function toAscii(block, tuning) {
     const lab = STRING_LABELS[tuningName(tuning)], rows = lab.map(l => l.padEnd(2) + '|');
@@ -259,6 +301,6 @@
   }
 
   const api = { TUP, MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, restBar, syncHarm, flatBeats, barSigs, parseTime,
-    phraseGroups, phraseAt, transposeBlock, parseAscii, toAscii, noteText };
+    phraseGroups, phraseAt, transposeBlock, parseAscii, fromSimple, toAscii, noteText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FFTab = api;
 })(typeof window !== 'undefined' ? window : globalThis);

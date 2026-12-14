@@ -1,5 +1,5 @@
 /* FretFlow offline cache — bump VERSION on every deploy so phones pick up the new files. */
-const VERSION = 'fretflow-v8';
+const VERSION = 'fretflow-v9';
 const FILES = [
     "./",
     "index.html",
@@ -18,6 +18,7 @@ const FILES = [
     "icons/icon-192.png",
     "icons/icon-512.png",
     "icons/icon.svg",
+    "js/ai-tab.js",
     "js/app.js",
     "js/gp-import.js",
     "js/tab-core.js",
