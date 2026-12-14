@@ -16,39 +16,22 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<!-- ======================= LIBRARY ======================= -->
+<!-- ======================= LIBRARY (empty state; the song list itself is the drawer) ======================= -->
 <div class="page" id="page-lib" hidden>
-  <header class="topbar lib-top">
-    <div class="brand"><span class="ms" data-fb="♪">music_note</span><b>FretFlow</b></div>
-    <span class="sp"></span>
-    <button class="tb ic" data-act="theme" data-tip="ธีม|มืด · สว่าง · ตามเครื่อง"><span class="ms theme-ic" data-fb="◐">brightness_auto</span></button>
-    <button class="tb ic" id="b-libmenu" data-tip="เมนู"><span class="ms" data-fb="⋯">more_horiz</span></button>
-  </header>
-  <div class="lib-page">
-    <div class="lib-bar"><input class="inp" id="lp-q" type="search" placeholder="ค้นหาชื่อเพลง / ศิลปิน" autocomplete="off"><button class="btn pri" data-act="new"><span class="ms" data-fb="＋">add</span> เพลงใหม่</button></div>
-    <div class="lp-list" id="lp-list"></div>
-  </div>
+  <header class="topbar vw-top"><button class="tb ic" data-act="drawer" data-tip="รายชื่อเพลง"><span class="ms" data-fb="☰">menu</span></button></header>
+  <div class="lp-empty">เลือกเพลงจากรายชื่อ หรือกด ＋ เพื่อสร้างเพลงใหม่</div>
 </div>
 
 <!-- ======================= VIEW ======================= -->
 <div class="page" id="page-view" hidden>
   <header class="topbar vw-top">
-    <button class="tb ic" data-act="go-lib" data-tip="คลังเพลง"><span class="ms" data-fb="←">arrow_back</span></button>
+    <button class="tb ic" data-act="drawer" data-tip="รายชื่อเพลง"><span class="ms" data-fb="☰">menu</span></button>
     <div class="vw-title" id="vw-title"></div>
-    <span class="sp"></span>
     <div class="vw-ctl">
-      <button class="mini ic" data-act="tp-" data-tip="Transpose ลงครึ่งเสียง"><span class="ms" data-fb="−">remove</span></button><span class="tpkey" id="vw-key">Key</span><button class="mini ic" data-act="tp+" data-tip="Transpose ขึ้นครึ่งเสียง"><span class="ms" data-fb="+">add</span></button>
-      <button class="mini ic hide" id="vw-tpreset" data-act="tp-reset" data-tip="กลับคีย์เดิม"><span class="ms" data-fb="↺">restart_alt</span></button>
-      <span class="bsep"></span>
-      <button class="mini ic" data-act="pfs-" data-tip="ตัวอักษรเล็กลง"><span class="ms" data-fb="A−">text_decrease</span></button><button class="mini ic" data-act="pfs+" data-tip="ตัวอักษรใหญ่ขึ้น"><span class="ms" data-fb="A+">text_increase</span></button>
-      <span class="bsep"></span>
-      <button class="mini ic" id="vw-tabs" data-act="tabs-all" data-tip="ย่อ / ขยายแทปทั้งเพลง"><span class="ms" data-fb="T">unfold_less</span></button>
-      <button class="mini ic" id="vw-play" data-act="scroll-toggle" data-tip="เลื่อนอัตโนมัติ"><span class="ms" data-fb="▶">play_arrow</span></button>
-      <input type="range" id="vw-speed" min="1" max="10" value="3" data-tip="ความเร็วเลื่อนอัตโนมัติ">
-      <span class="bsep"></span>
-      <button class="mini ic" data-act="theme" data-tip="ธีม|มืด · สว่าง · ตามเครื่อง"><span class="ms theme-ic" data-fb="◐">brightness_auto</span></button>
-      <button class="mini ic desk" data-act="export-img" data-tip="Export รูปภาพ (PNG)"><span class="ms" data-fb="🖼">image</span></button>
-      <button class="btn pri vw-edit" data-act="go-edit"><span class="ms" data-fb="✎">edit</span> แก้ไข</button>
+      <button class="tb ic" id="b-vwmore" data-tip="เครื่องมือ|ขนาดตัวอักษร · แบบเต็ม/ย่อ · แทป · เลื่อนอัตโนมัติ · ธีม · รูปภาพ"><span class="ms" data-fb="⋯">more_horiz</span></button>
+      <button class="tb ic" data-act="share-song" data-tip="แชร์เพลงนี้|ส่งเป็นไฟล์ .txt ให้คนที่ใช้ FretFlow นำเข้า"><span class="ms" data-fb="⇪">ios_share</span></button>
+      <button class="tb ic" data-act="go-edit" data-tip="แก้ไข"><span class="ms" data-fb="✎">edit</span></button>
+      <button class="tb vw-keyb" id="b-vwkey" data-tip="คีย์เพลง|เพิ่ม / ลดคีย์"><span id="vw-key">Key</span></button>
     </div>
   </header>
   <div class="vw-scroll" id="vw-scroll"><div id="vw"></div></div>
@@ -67,7 +50,7 @@
   <button class="tb ic" id="b-save" data-keep data-tip="บันทึกลงโฟลเดอร์|⌘S"><span class="ms" data-fb="💾">save</span></button>
   <button class="tb ic" id="b-prev" data-tip="เปิด/ปิดพรีวิว"><span class="ms" data-fb="◧">vertical_split</span></button>
   <input type="file" id="file-in" accept=".cho,.chopro,.chordpro,.crd,.pro,.txt,text/plain" hidden>
-  <input type="file" id="backup-in" accept=".json,application/json" hidden>
+  <input type="file" id="backup-in" accept=".json,.txt,application/json,text/plain" hidden>
 </header>
 
 <div class="workspace">
@@ -100,6 +83,20 @@
 </div>
 
 </div><!-- /page-edit -->
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer">
+  <div class="dr-head"><b>เพลงทั้งหมด</b><span class="sp"></span>
+    <button class="tb ic" data-act="new" data-tip="เพลงใหม่"><span class="ms" data-fb="＋">add</span></button>
+    <button class="tb ic" id="b-libmenu" data-tip="นำเข้า / สำรองข้อมูล"><span class="ms" data-fb="⋯">more_horiz</span></button></div>
+  <div class="dr-tools"><input class="inp" id="lp-q" type="search" placeholder="ค้นหาชื่อเพลง / ศิลปิน" autocomplete="off">
+    <select class="inp" id="lp-sort" aria-label="เรียงลำดับ"><option value="recent">ล่าสุด</option><option value="title">ชื่อเพลง</option><option value="artist">ศิลปิน</option></select></div>
+  <div class="lp-list" id="lp-list"></div>
+  <div class="dr-selbar hide" id="lp-selbar"><span id="lp-selcount"></span><span class="sp"></span>
+    <button class="btn" data-act="lp-share"><span class="ms" data-fb="⇪">ios_share</span> แชร์</button>
+    <button class="btn" data-act="lp-del" style="color:var(--danger)"><span class="ms" data-fb="🗑">delete</span> ลบ</button>
+    <button class="btn" data-act="lp-selx">ยกเลิก</button></div>
+</aside>
 
 <div id="toast"></div>
 <div id="tip"></div>
@@ -136,13 +133,35 @@
 </div>
 <div class="pop menu" id="p-libmenu" hidden>
   <button class="mi" data-act="backup-export"><span class="ms" data-fb="⤓">download</span> ส่งออกไฟล์สำรอง (ทุกเพลง)</button>
-  <button class="mi" data-act="backup-import"><span class="ms" data-fb="⤒">upload</span> นำเข้าไฟล์สำรอง</button>
+  <button class="mi" data-act="backup-import"><span class="ms" data-fb="⤒">upload</span> นำเข้าเพลง / ไฟล์สำรอง (.txt · .json)</button>
   <div class="mi-sep desk"></div>
   <button class="mi desk" data-act="open"><span class="ms" data-fb="📂">folder_open</span> เปิดไฟล์จากโฟลเดอร์ <span class="mk">⌘O</span></button>
   <button class="mi desk" data-act="library"><span class="ms" data-fb="📂">folder_open</span> ไฟล์ในโฟลเดอร์</button>
   <button class="mi desk" data-act="folder-setup"><span class="ms" data-fb="📁">create_new_folder</span> ตั้งค่าโฟลเดอร์เก็บเพลง</button>
   <div class="mi-sep"></div>
   <button class="mi" data-act="help"><span class="ms" data-fb="?">help</span> วิธีใช้</button>
+</div>
+<div class="pop menu vw-pop" id="p-vwmore" hidden>
+  <div class="vp-row"><button class="mini ic" data-act="pfs-" data-tip="ตัวอักษรเล็กลง"><span class="ms" data-fb="A−">text_decrease</span></button><span class="vp-lbl">ขนาดตัวอักษร</span><button class="mini ic" data-act="pfs+" data-tip="ตัวอักษรใหญ่ขึ้น"><span class="ms" data-fb="A+">text_increase</span></button></div>
+  <div class="vp-row"><div class="seg vp-seg" id="vw-mode"><button data-pmode="full">แบบเต็ม</button><button data-pmode="compact">แบบย่อ</button></div></div>
+  <button class="mi" id="vw-tabs" data-act="tabs-all"><span class="ms" data-fb="T">unfold_less</span> <span class="t">ย่อแทปทั้งหมด</span></button>
+  <div class="vp-row"><button class="mini ic" id="vw-play" data-act="scroll-toggle" data-tip="เลื่อนอัตโนมัติ"><span class="ms" data-fb="▶">play_arrow</span></button><span class="vp-lbl">เลื่อนอัตโนมัติ</span></div>
+  <div class="vp-row"><span class="ms vp-ic" data-fb="🐢">speed</span><input type="range" id="vw-speed" min="1" max="10" value="3" aria-label="ความเร็วเลื่อนอัตโนมัติ"></div>
+  <div class="mi-sep"></div>
+  <button class="mi" data-act="theme"><span class="ms theme-ic" data-fb="◐">brightness_auto</span> โหมดสี (มืด · สว่าง · ตามเครื่อง)</button>
+  <button class="mi desk" data-act="export-img"><span class="ms" data-fb="🖼">image</span> ส่งออกเป็นรูปภาพ (PNG)</button>
+</div>
+<div class="pop vw-pop" id="p-vwkey" hidden>
+  <div class="vp-row"><button class="mini ic" data-act="tp-" data-tip="ลดครึ่งเสียง"><span class="ms" data-fb="−">remove</span></button><span class="tpkey" id="vw-key2">Key</span><button class="mini ic" data-act="tp+" data-tip="เพิ่มครึ่งเสียง"><span class="ms" data-fb="+">add</span></button></div>
+  <button class="mi" id="vw-tpreset" data-act="tp-reset"><span class="ms" data-fb="↺">restart_alt</span> กลับคีย์เดิม</button>
+</div>
+<div class="pop menu" id="p-lprow" hidden>
+  <button class="mi" data-lprow="edit"><span class="ms" data-fb="✎">edit</span> แก้ไข</button>
+  <button class="mi" data-lprow="dup"><span class="ms" data-fb="⧉">content_copy</span> ทำสำเนา</button>
+  <button class="mi" data-lprow="share"><span class="ms" data-fb="⇪">ios_share</span> แชร์</button>
+  <button class="mi" data-lprow="select"><span class="ms" data-fb="☑">check_circle</span> เลือกหลายเพลง</button>
+  <div class="mi-sep"></div>
+  <button class="mi" data-lprow="del" style="color:var(--danger)"><span class="ms" data-fb="🗑" style="color:var(--danger)">delete</span> ลบ</button>
 </div>
 <div class="pop menu" id="p-addtab" hidden>
   <button class="mi" data-addtab="new"><span class="ms" data-fb="＋">add</span> แทปใหม่ (ตาราง)</button>

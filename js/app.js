@@ -1729,9 +1729,11 @@ function openPop(id, anchor, alignRight) {
   let y = r.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#b-logo,#b-libmenu,#b-key,#b-adv,#b-pvmore,[data-act="addsec-pop"],[data-sname],[data-skey],[data-gap]')) closeAllPops(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#b-logo,#b-libmenu,#b-key,#b-adv,#b-pvmore,#b-vwmore,#b-vwkey,[data-act="addsec-pop"],[data-sname],[data-skey],[data-gap]')) closeAllPops(); });
 $('#b-logo').addEventListener('click', e => openPop('p-menu', e.currentTarget));
 $('#b-pvmore').addEventListener('click', e => openPop('p-pvmore', e.currentTarget, true));
+$('#b-vwmore').addEventListener('click', e => openPop('p-vwmore', e.currentTarget, true));
+$('#b-vwkey').addEventListener('click', e => openPop('p-vwkey', e.currentTarget, true));
 let keyTarget = null;      // null = song key · number = section index (key change for that section)
 $('#b-key').addEventListener('click', e => { keyTarget = null; renderKeyPop(); openPop('p-key', e.currentTarget); });
 function openSectionKey(btn, si) { const was = !$('#p-key').hidden && keyTarget === si; keyTarget = si; renderKeyPop(); $('#p-key').hidden = true; if (!was) openPop('p-key', btn, true); }
@@ -2598,11 +2600,12 @@ function openSong(id) {
 function go(p, push = true) {
   if (p !== 'lib' && !songId) p = 'lib';
   page = p; closeAllPops(); hideTip();
+  if (p !== 'lib') closeDrawer();
   ['lib', 'view', 'edit'].forEach(x => { $('#page-' + x).hidden = x !== p; });
   document.body.dataset.page = p;
   if (p !== 'view') scrollToggle(false);
   wake(p === 'view');
-  if (p === 'lib') { save(); renderLibPage(); }
+  if (p === 'lib') { save(); openDrawer(); }
   else if (p === 'view') renderView();
   else { renderAll(); if (!isTouch) setTimeout(focusInput, 60); }
   const h = p === 'lib' ? '#/' : `#/${p}/${songId}`;
@@ -2610,34 +2613,84 @@ function go(p, push = true) {
 }
 function route() {
   const m = /^#\/(view|edit)\/(.+)$/.exec(location.hash);
-  if (m && (m[2] === songId || openSong(m[2]))) go(m[1], false); else go('lib', false);
+  if (m && (m[2] === songId || openSong(m[2]))) return go(m[1], false);
+  // no song in the address: the last song stays behind, the song list slides over it
+  if (songId && libCache[songId]) { go('view', false); history.replaceState(null, '', '#/view/' + songId); openDrawer(); }
+  else go('lib', false);
 }
 window.addEventListener('popstate', route);
 
-/* ---------- library page ---------- */
+/* ---------- song list: drawer from the left ---------- */
+let libSel = null, lpCtx = null, lpPress = null, lpSwallow = false;   // libSel: Set of ids while selecting
+function openDrawer() { save(); closeAllPops(); renderLibPage(); $('#drawer').classList.add('open'); $('#scrim').hidden = false; }
+function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').hidden = true; libSel = null; }
+$('#scrim').addEventListener('click', closeDrawer);
 function renderLibPage() {
-  const q = $('#lp-q').value.trim().toLowerCase();
+  const q = $('#lp-q').value.trim().toLowerCase(), by = $('#lp-sort').value;
+  const key = v => (by === 'artist' ? (v.song.artist || '') + ' ' : '') + (v.song.title || '');
   const items = Object.entries(libCache).filter(([, v]) => v && v.song)
     .filter(([, v]) => !q || ((v.song.title || '') + ' ' + (v.song.artist || '')).toLowerCase().includes(q))
-    .sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
+    .sort((a, b) => by === 'recent' ? (b[1].updated || 0) - (a[1].updated || 0) : key(a[1]).localeCompare(key(b[1]), 'th'));
   $('#lp-list').innerHTML = items.length ? items.map(([id, v]) => {
-    const sg = v.song, tabs = (sg.sections || []).reduce((n, x) => n + ((x.tabs || []).length), 0);
-    return `<div class="lp-row" data-lp-open="${id}"><div class="lt"><b>${esc(sg.title || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key && 'Key ' + sg.key, sg.meta && sg.meta.tuning && FFTab.tuningName(sg.meta.tuning) !== 'E Standard' ? FFTab.tuningName(sg.meta.tuning) : ''].filter(Boolean).join(' · '))}</span></div>` +
-      (tabs ? `<span class="lp-tab">TAB</span>` : '') +
-      `<button class="mini ic" data-lp-edit="${id}" data-tip="แก้ไข">${I('edit', '✎')}</button><button class="mini ic" data-lp-dup="${id}" data-tip="ทำสำเนา">${I('content_copy', '⧉')}</button><button class="mini ic" data-lp-del="${id}" data-tip="ลบเพลง" style="color:var(--danger)">${I('delete', '🗑')}</button></div>`;
-  }).join('') : `<div class="lp-empty">${q ? 'ไม่พบเพลงที่ค้นหา' : 'ยังไม่มีเพลงในคลัง — กด “เพลงใหม่” เพื่อเริ่ม หรือนำเข้าไฟล์สำรองจากเมนู ⋯'}</div>`;
+    const sg = v.song, tabs = (sg.sections || []).reduce((n, x) => n + ((x.tabs || []).length), 0), on = libSel && libSel.has(id);
+    return `<div class="lp-row${id === songId ? ' cur' : ''}${on ? ' sel' : ''}" data-lp-open="${id}">${libSel ? `<span class="lp-ck">${on ? I('check_circle', '✓') : I('radio_button_unchecked', '○')}</span>` : ''}<div class="lt"><b>${esc(sg.title || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key && 'Key ' + sg.key, sg.meta && sg.meta.tuning && FFTab.tuningName(sg.meta.tuning) !== 'E Standard' ? FFTab.tuningName(sg.meta.tuning) : ''].filter(Boolean).join(' · '))}</span></div>` +
+      (tabs ? `<span class="lp-tab">TAB</span>` : '') + '</div>';
+  }).join('') : `<div class="lp-empty">${q ? 'ไม่พบเพลงที่ค้นหา' : 'ยังไม่มีเพลง — กด ＋ เพื่อเริ่ม หรือนำเข้าเพลงจากเมนู ⋯'}</div>`;
+  $('#lp-selbar').classList.toggle('hide', !libSel);
+  if (libSel) $('#lp-selcount').textContent = `เลือก ${libSel.size} เพลง`;
 }
 $('#lp-q').addEventListener('input', renderLibPage);
-$('#lp-list').addEventListener('click', e => {
-  const b = e.target.closest('[data-lp-edit],[data-lp-dup],[data-lp-del]');
-  if (b) {
-    const id = b.dataset.lpEdit || b.dataset.lpDup || b.dataset.lpDel, v = libCache[id]; if (!v) return;
-    if (b.dataset.lpEdit) { if (openSong(id)) go('edit'); }
-    else if (b.dataset.lpDup) { const c = JSON.parse(JSON.stringify(v.song)); c.title = (c.title || '') + ' (สำเนา)'; c.file = ''; libPut(newSongId(), { song: c, updated: Date.now() }); renderLibPage(); toast('ทำสำเนาแล้ว'); }
-    else if (confirm('ลบ “' + (v.song.title || 'ไม่มีชื่อเพลง') + '” ออกจากคลัง?\nลบแล้วกู้คืนไม่ได้ (ยกเว้นมีไฟล์สำรอง)')) { libDel(id); if (id === songId) { songId = null; song = blankSong(); } renderLibPage(); }
-    return;
-  }
-  const r = e.target.closest('[data-lp-open]'); if (r && openSong(r.dataset.lpOpen)) go('view');
+$('#lp-sort').addEventListener('change', renderLibPage);
+function startSelect(id) { libSel = new Set(id ? [id] : []); renderLibPage(); }
+function dupSong(id) { const v = libCache[id]; if (!v) return; const c = JSON.parse(JSON.stringify(v.song)); c.title = (c.title || '') + ' (สำเนา)'; c.file = ''; libPut(newSongId(), { song: c, updated: Date.now() }); renderLibPage(); toast('ทำสำเนาแล้ว'); }
+function deleteSongs(ids) {
+  if (!ids.length) return;
+  const one = ids.length === 1 && libCache[ids[0]];
+  if (!confirm((one ? 'ลบ “' + (one.song.title || 'ไม่มีชื่อเพลง') + '”' : `ลบ ${ids.length} เพลง`) + ' ออกจากคลัง?\nลบแล้วกู้คืนไม่ได้ (ยกเว้นมีไฟล์สำรอง)')) return;
+  ids.forEach(id => { libDel(id); if (id === songId) { songId = null; song = blankSong(); } });
+  libSel = null; renderLibPage();
+  if (!songId && page !== 'lib') { page = 'lib'; ['lib', 'view', 'edit'].forEach(x => { $('#page-' + x).hidden = x !== 'lib'; }); history.replaceState(null, '', '#/'); }
+}
+/** share songs as one .txt file (FretFlow JSON inside) through the share sheet; the other device imports it from ⋯ → นำเข้าเพลง */
+async function shareSongs(ids) {
+  save();
+  const songs = ids.filter(id => libCache[id]).map(id => ({ id, updated: libCache[id].updated, song: libCache[id].song }));
+  if (!songs.length) return;
+  const base = songs.length === 1 ? (songs[0].song.title || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'เพลง' : `FretFlow ${songs.length} เพลง`;
+  const file = new File([JSON.stringify({ app: 'FretFlow', v: 1, exported: new Date().toISOString(), songs }, noVC)], base + '.txt', { type: 'text/plain' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: base }); } catch (e) { if (e && e.name !== 'AbortError') download(file, file.name); }
+  } else download(file, file.name);
+}
+const lpList = $('#lp-list');
+lpList.addEventListener('click', e => {
+  if (lpSwallow) { lpSwallow = false; return; }
+  const r = e.target.closest('[data-lp-open]'); if (!r) return;
+  const id = r.dataset.lpOpen;
+  if (libSel) { libSel.has(id) ? libSel.delete(id) : libSel.add(id); renderLibPage(); return; }
+  if (openSong(id)) { closeDrawer(); go('view'); }
+});
+// right click → row menu · long press → select mode
+lpList.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const r = e.target.closest('[data-lp-open]'); if (!r || lpSwallow || libSel) return;
+  lpCtx = r.dataset.lpOpen; openPop('p-lprow', { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
+});
+lpList.addEventListener('pointerdown', e => {
+  lpSwallow = false;   // a new press: the click after a long press (if the browser sends one) is over
+  const r = e.target.closest('[data-lp-open]'); if (!r || e.button !== 0 || libSel) return;
+  lpPress = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lpPress = null; lpSwallow = true; closeAllPops(); startSelect(r.dataset.lpOpen); if (navigator.vibrate) navigator.vibrate(15); }, 450) };
+});
+lpList.addEventListener('pointermove', e => { if (lpPress && Math.abs(e.clientX - lpPress.x) + Math.abs(e.clientY - lpPress.y) > 8) { clearTimeout(lpPress.t); lpPress = null; } });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => lpList.addEventListener(ev, () => { if (lpPress) { clearTimeout(lpPress.t); lpPress = null; } }));
+$('#p-lprow').addEventListener('click', e => {
+  const b = e.target.closest('[data-lprow]'); if (!b || !lpCtx) return;
+  const id = lpCtx, a = b.dataset.lprow; closeAllPops();
+  if (a === 'edit') { if (openSong(id)) { closeDrawer(); go('edit'); } }
+  else if (a === 'dup') dupSong(id);
+  else if (a === 'share') shareSongs([id]);
+  else if (a === 'select') startSelect(id);
+  else if (a === 'del') deleteSongs([id]);
 });
 $('#b-libmenu').addEventListener('click', e => openPop('p-libmenu', e.currentTarget, true));
 
@@ -2647,13 +2700,15 @@ function renderView() {
   if (page !== 'view') return;
   const n = ui.transpose, tk = song.key ? transposeKey(song.key, n) : '';
   $('#vw-title').innerHTML = `<b>${esc(song.title || 'ไม่มีชื่อเพลง')}</b>${song.artist ? `<span>${esc(song.artist)}</span>` : ''}`;
-  $('#vw-key').textContent = n ? `${tk || 'คีย์'} (${n > 0 ? '+' : ''}${n})` : (song.key ? 'Key ' + song.key : 'Transpose');
-  $('#vw-tpreset').classList.toggle('hide', !n);
+  $('#vw-key').textContent = n ? `${tk || 'คีย์'} (${n > 0 ? '+' : ''}${n})` : (song.key ? 'Key ' + song.key : 'Key');
+  $('#vw-key2').textContent = $('#vw-key').textContent;
+  $('#vw-tpreset').disabled = !n;
+  $$('#vw-mode button').forEach(b => b.classList.toggle('on', (b.dataset.pmode === 'compact') === ui.compact));
   const tabs = song.sections.flatMap(x => x.tabs || []);
   $('#vw-tabs').classList.toggle('hide', !tabs.length);
   const anyOpen = tabs.some(b => !b.collapsed);
   $('#vw-tabs .ms').textContent = anyOpen ? 'unfold_less' : 'unfold_more';
-  $('#vw-tabs').dataset.tip = anyOpen ? 'ย่อแทปทั้งเพลง' : 'ขยายแทปทั้งเพลง';
+  $('#vw-tabs .t').textContent = anyOpen ? 'ย่อแทปทั้งหมด' : 'ขยายแทปทั้งหมด';
   const box = $('#vw-scroll'), st = box.scrollTop;
   $('#vw').style.setProperty('--pvfont', THAI_FONT);
   // laid out as an A4-wide sheet, then zoomed to the screen width (same line breaks on every device)
@@ -2719,8 +2774,8 @@ function backupExport() {
 }
 $('#backup-in').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  let o; try { o = JSON.parse(await f.text()); } catch (err) { return toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ FretFlow', true); }
-  if (!o || o.app !== 'FretFlow' || !Array.isArray(o.songs)) return toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ FretFlow', true);
+  let o; try { o = JSON.parse(await f.text()); } catch (err) { return toast('ไฟล์นี้ไม่ใช่ไฟล์เพลงของ FretFlow', true); }
+  if (!o || o.app !== 'FretFlow' || !Array.isArray(o.songs)) return toast('ไฟล์นี้ไม่ใช่ไฟล์เพลงของ FretFlow', true);
   let add = 0, skip = 0;
   for (const x of o.songs) {
     const s2 = x && sanitizeSong(x.song), id = x && typeof x.id === 'string' && x.id ? x.id : newSongId(); if (!s2) { skip++; continue; }
@@ -2734,10 +2789,12 @@ $('#backup-in').addEventListener('change', async e => {
 });
 
 Object.assign(ACTIONS, {
-  'go-lib': () => go('lib'), 'go-view': () => go('view'), 'go-edit': () => go('edit'),
+  'go-lib': () => openDrawer(), drawer: () => openDrawer(), 'go-view': () => go('view'), 'go-edit': () => go('edit'),
   theme: () => { closeAllPops(); cycleTheme(); },
   'tabs-all': () => { const any = song.sections.some(x => (x.tabs || []).some(b => !b.collapsed)); allTabsCollapsed(any); },
   'scroll-toggle': () => scrollToggle(),
+  'share-song': () => { closeAllPops(); if (songId) shareSongs([songId]); },
+  'lp-share': () => libSel && shareSongs([...libSel]), 'lp-del': () => libSel && deleteSongs([...libSel]), 'lp-selx': () => { libSel = null; renderLibPage(); },
   'backup-export': () => { closeAllPops(); backupExport(); }, 'backup-import': () => { closeAllPops(); $('#backup-in').click(); }
 });
 
