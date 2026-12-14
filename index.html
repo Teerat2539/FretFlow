@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#F5EFE3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FretFlow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>FretFlow</title>
+<script>(function(){var t='system';try{t=localStorage.getItem('fretflow:theme')||'system'}catch(e){}document.documentElement.dataset.theme=t;})();</script>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<!-- ======================= LIBRARY ======================= -->
+<div class="page" id="page-lib" hidden>
+  <header class="topbar lib-top">
+    <div class="brand"><span class="ms" data-fb="♪">music_note</span><b>FretFlow</b></div>
+    <span class="sp"></span>
+    <button class="tb ic" data-act="theme" data-tip="ธีม|มืด · สว่าง · ตามเครื่อง"><span class="ms theme-ic" data-fb="◐">brightness_auto</span></button>
+    <button class="tb ic" id="b-libmenu" data-tip="เมนู"><span class="ms" data-fb="⋯">more_horiz</span></button>
+  </header>
+  <div class="lib-page">
+    <div class="lib-bar"><input class="inp" id="lp-q" type="search" placeholder="ค้นหาชื่อเพลง / ศิลปิน" autocomplete="off"><button class="btn pri" data-act="new"><span class="ms" data-fb="＋">add</span> เพลงใหม่</button></div>
+    <div class="lp-list" id="lp-list"></div>
+  </div>
+</div>
+
+<!-- ======================= VIEW ======================= -->
+<div class="page" id="page-view" hidden>
+  <header class="topbar vw-top">
+    <button class="tb ic" data-act="go-lib" data-tip="คลังเพลง"><span class="ms" data-fb="←">arrow_back</span></button>
+    <div class="vw-title" id="vw-title"></div>
+    <span class="sp"></span>
+    <div class="vw-ctl">
+      <button class="mini ic" data-act="tp-" data-tip="Transpose ลงครึ่งเสียง"><span class="ms" data-fb="−">remove</span></button><span class="tpkey" id="vw-key">Key</span><button class="mini ic" data-act="tp+" data-tip="Transpose ขึ้นครึ่งเสียง"><span class="ms" data-fb="+">add</span></button>
+      <button class="mini ic hide" id="vw-tpreset" data-act="tp-reset" data-tip="กลับคีย์เดิม"><span class="ms" data-fb="↺">restart_alt</span></button>
+      <span class="bsep"></span>
+      <button class="mini ic" data-act="pfs-" data-tip="ตัวอักษรเล็กลง"><span class="ms" data-fb="A−">text_decrease</span></button><button class="mini ic" data-act="pfs+" data-tip="ตัวอักษรใหญ่ขึ้น"><span class="ms" data-fb="A+">text_increase</span></button>
+      <span class="bsep"></span>
+      <button class="mini ic" id="vw-tabs" data-act="tabs-all" data-tip="ย่อ / ขยายแทปทั้งเพลง"><span class="ms" data-fb="T">unfold_less</span></button>
+      <button class="mini ic" id="vw-play" data-act="scroll-toggle" data-tip="เลื่อนอัตโนมัติ"><span class="ms" data-fb="▶">play_arrow</span></button>
+      <input type="range" id="vw-speed" min="1" max="10" value="3" data-tip="ความเร็วเลื่อนอัตโนมัติ">
+      <span class="bsep"></span>
+      <button class="mini ic" data-act="theme" data-tip="ธีม|มืด · สว่าง · ตามเครื่อง"><span class="ms theme-ic" data-fb="◐">brightness_auto</span></button>
+      <button class="mini ic desk" data-act="export-img" data-tip="Export รูปภาพ (PNG)"><span class="ms" data-fb="🖼">image</span></button>
+      <button class="btn pri vw-edit" data-act="go-edit"><span class="ms" data-fb="✎">edit</span> แก้ไข</button>
+    </div>
+  </header>
+  <div class="vw-scroll" id="vw-scroll"><div id="vw"></div></div>
+</div>
+
+<!-- ======================= EDIT ======================= -->
+<div class="page" id="page-edit" hidden>
+<header class="topbar">
+  <button class="logo" id="b-logo" data-tip="เมนู"><span class="ms" data-fb="♪">music_note</span></button>
+  <input class="fld-in" id="t-title" placeholder="ชื่อเพลง" autocomplete="off" spellcheck="false">
+  <input class="fld-in" id="t-artist" placeholder="ศิลปิน" autocomplete="off" spellcheck="false">
+  <button class="tb" id="b-key" data-tip="คีย์ของเพลง"><span class="k" id="key-lbl">—</span><span class="ms" data-fb="▾">expand_more</span></button>
+  <button class="tb ic" id="b-adv" data-tip="Advanced|Time · BPM · Capo · การตั้งสาย"><span class="ms" data-fb="⚙">tune</span></button>
+  <span class="sp"></span>
+  <span class="save-ind" id="save-ind"></span>
+  <button class="tb ic" id="b-save" data-keep data-tip="บันทึกลงโฟลเดอร์|⌘S"><span class="ms" data-fb="💾">save</span></button>
+  <button class="tb ic" id="b-prev" data-tip="เปิด/ปิดพรีวิว"><span class="ms" data-fb="◧">vertical_split</span></button>
+  <input type="file" id="file-in" accept=".cho,.chopro,.chordpro,.crd,.pro,.txt,text/plain" hidden>
+  <input type="file" id="backup-in" accept=".json,application/json" hidden>
+</header>
+
+<div class="workspace">
+  <aside class="rail" id="rail">
+    <button class="rb" id="r-sel" data-keep data-tip="เลือกทั้งบรรทัด|เปิด = คลุมทั้งบรรทัดคอร์ดและเนื้อร้องพร้อมกัน · ปิด = คลุมแยกตามบรรทัดที่เริ่มลาก|⌥1"><span class="ms" data-fb="▭">select_all</span></button>
+    <button class="rb" id="r-move" data-keep data-tip="ย้ายคอร์ด|ลากคอร์ดไปวางบนพยางค์ใหม่ ข้ามบรรทัดหรือข้ามท่อนได้|⌥2"><span class="ms" data-fb="✋">pan_tool</span></button>
+    <div class="rsep"></div>
+    <button class="rb" id="r-undo" data-keep data-tip="ย้อนกลับ|ยกเลิกการแก้ไขล่าสุด|⌘Z"><span class="ms" data-fb="↶">undo</span></button>
+    <button class="rb" id="r-redo" data-keep data-tip="ทำซ้ำ|นำการแก้ไขที่ย้อนไปกลับมา|⌘⇧Z"><span class="ms" data-fb="↷">redo</span></button>
+  </aside>
+
+  <main class="edwrap" id="edwrap">
+    <div class="edscroll" id="edscroll"><div class="edinner" id="edinner"><div id="lines"></div><textarea id="ta" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Editor input" rows="1"></textarea></div></div>
+    <div class="bottombar" id="bbar"><div class="status" id="status"></div><div id="bb"></div></div>
+  </main>
+
+  <section class="preview" id="preview">
+    <div class="pvbar">
+      <div class="seg" id="seg-view"><button data-view="rendered" data-tip="คอร์ดแบบ Rendered"><span class="ms" data-fb="R">article</span></button><button data-view="raw" data-tip="โค้ด ChordPro (Raw)"><span class="ms" data-fb="{}">code</span></button></div>
+      <div class="seg" id="seg-mode"><button data-pmode="full" data-tip="แบบเต็ม"><span class="ms" data-fb="เต็ม">unfold_more</span></button><button data-pmode="compact" data-tip="แบบย่อ|ซ้ำท่อนด้วย * / **"><span class="ms" data-fb="ย่อ">unfold_less</span></button></div>
+      <button class="mini ic" data-act="tp-" data-tip="Transpose ลงครึ่งเสียง"><span class="ms" data-fb="−">remove</span></button><span class="tpkey" id="tp-key">Key</span><button class="mini ic" data-act="tp+" data-tip="Transpose ขึ้นครึ่งเสียง"><span class="ms" data-fb="+">add</span></button>
+      <button class="mini ic hide" id="tp-apply" data-act="tp-apply" data-tip="ใช้คีย์นี้กับเพลง"><span class="ms" data-fb="✓">check</span></button><button class="mini ic hide" id="tp-reset" data-act="tp-reset" data-tip="กลับคีย์เดิม"><span class="ms" data-fb="↺">restart_alt</span></button>
+      <button class="mini ic" data-act="copy" data-tip="Copy ChordPro"><span class="ms" data-fb="⧉">content_copy</span></button>
+      <button class="mini ic" id="b-pvmore" data-tip="เพิ่มเติม"><span class="ms" data-fb="⋯">more_horiz</span></button>
+      <span class="sp"></span>
+      <button class="mini ic" id="b-pvclose" data-tip="ปิดพรีวิว"><span class="ms" data-fb="✕">close</span></button>
+    </div>
+    <div class="pvscroll" id="pvscroll"><div id="pv"></div></div>
+  </section>
+</div>
+
+</div><!-- /page-edit -->
+
+<div id="toast"></div>
+<div id="tip"></div>
+
+<!-- popovers -->
+<div class="pop menu" id="p-menu" hidden>
+  <button class="mi" data-act="go-lib"><span class="ms" data-fb="☰">library_music</span> คลังเพลง</button>
+  <button class="mi" data-act="go-view"><span class="ms" data-fb="👁">visibility</span> ดูเพลงนี้</button>
+  <button class="mi" data-act="theme"><span class="ms theme-ic" data-fb="◐">brightness_auto</span> ธีม (มืด · สว่าง · ตามเครื่อง)</button>
+  <div class="mi-sep"></div>
+  <button class="mi" data-act="new"><span class="ms" data-fb="＋">add</span> เพลงใหม่</button>
+  <button class="mi desk" data-act="open"><span class="ms" data-fb="📂">folder_open</span> เปิดไฟล์มาแก้ไข <span class="mk">⌘O</span></button>
+  <button class="mi desk" data-act="savefile"><span class="ms" data-fb="💾">save</span> บันทึกลงโฟลเดอร์ <span class="mk">⌘S</span></button>
+  <button class="mi desk" data-act="library"><span class="ms" data-fb="📂">folder_open</span> ไฟล์ในโฟลเดอร์</button>
+  <div class="mi-sep"></div>
+  <button class="mi" data-act="find"><span class="ms" data-fb="⌕">search</span> ค้นหา / แทนที่ <span class="mk">⌘F</span></button>
+  <button class="mi desk" data-act="folder-setup"><span class="ms" data-fb="📁">create_new_folder</span> ตั้งค่าโฟลเดอร์เก็บเพลง</button>
+  <button class="mi" data-act="help"><span class="ms" data-fb="?">help</span> วิธีใช้</button>
+</div>
+<div class="pop" id="p-key" hidden>
+  <div class="pk-head" id="pk-head"></div>
+  <h4>Major</h4><div class="kgrid" id="kg-maj"></div>
+  <h4>Minor</h4><div class="kgrid" id="kg-min"></div>
+  <div style="display:flex;gap:6px"><button class="mini" data-act="key-none" id="pk-none">ไม่ระบุคีย์</button><button class="mini" data-act="key-guess">เดาคีย์จากคอร์ด</button></div>
+</div>
+<div class="pop" id="p-adv" hidden>
+  <div class="adv-grid">
+    <label for="a-time">Time Signature</label><input class="inp" id="a-time" list="dl-time" placeholder="4/4">
+    <label for="a-tempo">BPM</label><input class="inp" id="a-tempo" type="number" min="20" max="400" placeholder="120">
+    <label for="a-capo">Capo</label><select class="inp" id="a-capo"></select>
+    <label for="a-tune">การตั้งสาย</label><select class="inp" id="a-tune"><option value="">E Standard</option><option>Eb Standard</option><option>Drop C#</option></select>
+  </div>
+  <datalist id="dl-time"><option>4/4</option><option>3/4</option><option>6/8</option><option>2/4</option><option>12/8</option></datalist>
+</div>
+<div class="pop menu" id="p-libmenu" hidden>
+  <button class="mi" data-act="backup-export"><span class="ms" data-fb="⤓">download</span> ส่งออกไฟล์สำรอง (ทุกเพลง)</button>
+  <button class="mi" data-act="backup-import"><span class="ms" data-fb="⤒">upload</span> นำเข้าไฟล์สำรอง</button>
+  <div class="mi-sep desk"></div>
+  <button class="mi desk" data-act="open"><span class="ms" data-fb="📂">folder_open</span> เปิดไฟล์จากโฟลเดอร์ <span class="mk">⌘O</span></button>
+  <button class="mi desk" data-act="library"><span class="ms" data-fb="📂">folder_open</span> ไฟล์ในโฟลเดอร์</button>
+  <button class="mi desk" data-act="folder-setup"><span class="ms" data-fb="📁">create_new_folder</span> ตั้งค่าโฟลเดอร์เก็บเพลง</button>
+  <div class="mi-sep"></div>
+  <button class="mi" data-act="help"><span class="ms" data-fb="?">help</span> วิธีใช้</button>
+</div>
+<div class="pop menu" id="p-addtab" hidden>
+  <button class="mi" data-addtab="new"><span class="ms" data-fb="＋">add</span> แทปใหม่ (ตาราง)</button>
+  <button class="mi" data-addtab="ascii"><span class="ms" data-fb="⇩">content_paste</span> วางแทป ASCII จากเว็บ</button>
+  <button class="mi desk" data-addtab="gp"><span class="ms" data-fb="🎸">upload_file</span> นำเข้าไฟล์ Guitar Pro (.gp)</button>
+</div>
+<div class="pop menu" id="p-pvmore" hidden>
+  <button class="mi" data-act="export-txt"><span class="ms" data-fb="⤓">download</span> ดาวน์โหลด .txt</button>
+  <button class="mi desk" data-act="export-img"><span class="ms" data-fb="🖼">image</span> Export รูปภาพ (PNG)</button>
+  <button class="mi" data-act="print"><span class="ms" data-fb="⎙">print</span> พิมพ์ / PDF <span class="mk">⌘P</span></button>
+  <div class="mi-sep"></div>
+  <button class="mi" data-act="pfs-"><span class="ms" data-fb="A−">text_decrease</span> ตัวอักษรเล็กลง</button>
+  <button class="mi" data-act="pfs+"><span class="ms" data-fb="A+">text_increase</span> ตัวอักษรใหญ่ขึ้น</button>
+</div>
+<div class="pop menu" id="p-addsec" hidden></div>
+<div class="pop secname" id="p-secname" hidden></div>
+<div class="pop fontpop" id="p-font" hidden></div>
+
+<!-- modals -->
+<div class="modal" id="m-new" hidden><div class="dlg sm">
+  <h3>เพลงใหม่</h3><p class="sub">เพลงปัจจุบันถูกบันทึกในคลังเพลงแล้ว</p>
+  <div class="choice">
+    <button class="copt" data-act="new-blank"><b><span class="ms" data-fb="📄">note_add</span> กระดาษเปล่า</b><span>เริ่มเขียนเพลงเองตั้งแต่ต้น</span></button>
+    <button class="copt" data-act="new-import"><b><span class="ms" data-fb="⇩">input</span> นำเข้าคอร์ดเพลง</b><span>วางคอร์ดจากเว็บ (คอร์ดบน / เนื้อร้องล่าง) หรือโค้ด ChordPro</span></button>
+  </div>
+  <div class="dlg-actions"><button class="btn" data-close>ยกเลิก</button></div>
+</div></div>
+
+<div class="modal" id="m-import" hidden><div class="dlg wide">
+  <h3>นำเข้าคอร์ดเพลง</h3>
+  <p class="sub">วางคอร์ดจากเว็บ (คอร์ดบรรทัดบน / เนื้อร้องบรรทัดล่าง) หรือโค้ด ChordPro — ระบบแบ่งท่อนจากคำบอกท่อน (Intro, Verse, Hook, ดนตรี …), เครื่องหมาย * / ** และ ( * , ** ) ให้อัตโนมัติ</p>
+  <div class="imp-body" id="imp-body">
+  <textarea class="imp-ta" id="imp-ta" spellcheck="false" placeholder="Intro : | A | E |
+
+A        C#m        F#m
+ตั้งแต่เธอเดินออกจากฉันไป
+…"></textarea></div>
+  <div class="imp-sum" id="imp-sum"></div>
+  <div class="opts"><label><input type="checkbox" id="imp-guess" checked> ตั้งคีย์อัตโนมัติจากคอร์ด (ถ้าในข้อความไม่ได้ระบุ)</label></div>
+  <div class="dlg-actions"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="imp-ok">นำเข้า</button></div>
+</div></div>
+
+<div class="modal" id="m-chord" hidden><div class="dlg">
+  <h3>คอร์ด Custom</h3><p class="sub">เลือกทีละแถว Root → Quality → Tension → Bass (แก้ชื่อในช่องได้)</p>
+  <input class="inp chord-in" id="chord-in" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="errmsg" id="chord-msg"></div>
+  <div class="pick"><span class="pick-lbl">Root</span><div class="chips" id="cp-root"></div></div>
+  <div class="pick"><span class="pick-lbl">Quality</span><div class="chips" id="cp-q"></div></div>
+  <div class="pick"><span class="pick-lbl">Tension</span><div class="chips" id="cp-t"></div></div>
+  <div class="pick"><span class="pick-lbl">Bass /</span><div class="chips" id="cp-b"></div></div>
+  <div class="dlg-actions"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="chord-ok">ใส่คอร์ด</button></div>
+</div></div>
+
+<div class="modal" id="m-ask" hidden><div class="dlg sm">
+  <h3 id="ask-h"></h3><input class="inp" id="ask-in" autocomplete="off">
+  <div class="dlg-actions"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ask-ok">ตกลง</button></div>
+</div></div>
+
+<div class="modal" id="m-find" hidden><div class="dlg sm">
+  <h3>ค้นหา / แทนที่</h3>
+  <div class="find-grid">
+    <label for="f-q">ค้นหา</label><input class="inp" id="f-q" autocomplete="off" spellcheck="false">
+    <label for="f-r">แทนที่ด้วย</label><input class="inp" id="f-r" autocomplete="off" spellcheck="false">
+    <label>ค้นใน</label><div class="seg" id="f-scope"><button data-fs="lyrics">เนื้อร้อง</button><button data-fs="chords">คอร์ด</button><button data-fs="both">ทั้งคู่</button></div>
+  </div>
+  <label class="chk" id="f-selwrap"><input type="checkbox" id="f-sel"> เฉพาะส่วนที่คลุมไว้</label>
+  <div class="imp-sum" id="f-sum"></div>
+  <div class="dlg-actions"><button class="btn" data-close>ปิด</button><button class="btn" id="f-next">ค้นหาถัดไป</button><button class="btn pri" id="f-all">แทนที่ทั้งหมด</button></div>
+</div></div>
+
+<div class="modal" id="m-lib" hidden><div class="dlg">
+  <h3>คลังเพลง</h3><p class="sub" id="lib-sub"></p>
+  <input class="inp" id="lib-q" placeholder="ค้นหาชื่อเพลง / ศิลปิน" autocomplete="off">
+  <div class="lib-list" id="lib-list"></div>
+  <div class="dlg-actions"><button class="btn left" data-act="new">＋ เพลงใหม่</button><button class="btn pri" data-close>ปิด</button></div>
+</div></div>
+
+<div class="modal" id="m-img" hidden><div class="dlg wide">
+  <h3>Export รูปภาพ (PNG)</h3>
+  <p class="sub" id="img-sub"></p>
+  <div class="exp-grid">
+    <div class="exp-opts">
+      <div class="grp"><label class="chk"><input type="checkbox" id="x-title" checked> แสดงชื่อเพลงและศิลปิน</label>
+        <label class="chk"><input type="checkbox" id="x-capo"> แสดง Capo</label>
+        <label class="chk"><input type="checkbox" id="x-tune"> แสดงการตั้งสาย</label></div>
+      <div class="grp"><label class="chk"><input type="checkbox" id="x-wm"> ใส่ลายน้ำ</label>
+        <div class="row2" id="wm-opts">
+          <span>ข้อความ</span><input class="inp" id="wm-text" placeholder="ชื่อวง / ชื่อช่อง">
+          <span>สี</span><input type="color" id="wm-color" value="#2563eb">
+          <span>ความหนา</span><select class="inp" id="wm-weight"><option value="300">บาง</option><option value="500" selected>ปกติ</option><option value="800">หนา</option></select>
+          <span>ความจาง</span><input type="range" id="wm-op" min="5" max="60" value="15">
+          <span>ขนาด</span><input type="range" id="wm-size" min="40" max="220" value="110">
+        </div></div>
+    </div>
+    <div class="exp-prevwrap"><div class="exp-fs"><span class="muted">ขนาดตัวอักษร</span><button class="mini ic" data-act="pfs-" data-tip="ตัวอักษรเล็กลง"><span class="ms" data-fb="A−">text_decrease</span></button><span id="img-fs" class="tpkey"></span><button class="mini ic" data-act="pfs+" data-tip="ตัวอักษรใหญ่ขึ้น"><span class="ms" data-fb="A+">text_increase</span></button></div><div class="exp-prev" id="img-prev"></div></div>
+  </div>
+  <div class="dlg-actions"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="img-ok">บันทึก PNG</button></div>
+</div></div>
+
+<div class="modal" id="m-conf" hidden><div class="dlg sm">
+  <h3>มีไฟล์ชื่อนี้อยู่แล้ว</h3><p class="sub" id="conf-sub"></p>
+  <div class="dlg-actions"><button class="btn" data-conf="cancel">ยกเลิก</button><button class="btn" data-conf="both">เก็บไว้ทั้งคู่</button><button class="btn pri" data-conf="over">เขียนทับ</button></div>
+</div></div>
+<div class="modal" id="m-fsa" hidden><div class="dlg sm">
+  <h3>ต้องเปิดสิทธิ์จัดการไฟล์ใน Brave ก่อน</h3>
+  <p class="sub">Brave ปิดความสามารถให้หน้าเว็บบันทึกไฟล์ลงโฟลเดอร์ไว้ ทำครั้งเดียว:</p>
+  <ol class="fsa-steps"><li>คัดลอก <code id="fsa-url">brave://flags/#file-system-access-api</code> ไปวางในช่องที่อยู่ของ Brave</li><li>ตั้งค่า <b>File System Access API</b> เป็น <b>Enabled</b></li><li>กด <b>Relaunch</b> แล้วเปิดแอพนี้ใหม่</li></ol>
+  <p class="sub">ระหว่างนี้ ⌘S จะดาวน์โหลดไฟล์ไปที่โฟลเดอร์ Downloads แทน</p>
+  <div class="dlg-actions"><button class="btn" id="fsa-copy">คัดลอกที่อยู่</button><button class="btn pri" data-close>เข้าใจแล้ว</button></div>
+</div></div>
+<div class="modal" id="m-help" hidden><div class="dlg">
+  <h3>วิธีใช้</h3>
+  <div class="help-h">แก้ไข</div>
+  <div class="help-grid">
+    <kbd>1 – 7</kbd><span>ในบรรทัดคอร์ด: พิมพ์ตัวเลขเป็นตัวแรก = คอร์ดของคีย์ (คีย์ C: 2 5 1 = Dm G C) · พิมพ์ต่อท้ายได้ เช่น 57 = G7, 4sus2 = Fsus2 · ใช้คีย์ของท่อนถ้าท่อนเปลี่ยนคีย์</span>
+    <kbd>⌘← ⌘→</kbd><span>ไปต้น / ท้ายบรรทัด · ⌥← ⌥→ ทีละคำ (บรรทัดคอร์ด = หน้า / ท้ายคอร์ด)</span>
+    <kbd>Key ที่หัวท่อน</kbd><span>เปลี่ยนคีย์เฉพาะท่อน (เช่นท่อนฮุคสุดท้ายขึ้นคีย์) — ถามก่อนว่าจะ Transpose คอร์ดในท่อนตามไหม</span>
+    <kbd>คลิกบรรทัด</kbd><span>คลิกบรรทัดคอร์ดเพื่อแก้คอร์ด · คลิกบรรทัดเนื้อเพื่อแก้เนื้อร้อง · ↑↓ เดินตามลำดับ คอร์ด → เนื้อ → คอร์ด → เนื้อ</span>
+    <kbd>บรรทัดคอร์ด</kbd><span>กดปุ่มคอร์ดด้านล่าง (เคอร์เซอร์เด้งไปท้าย กดต่อ = คอร์ดในคำเดียว) · พิมพ์ชื่อคอร์ดเองได้ · Space ดัน / Backspace ดึง · ⌥→ ท้ายคอร์ด · ⌥← หน้าคอร์ด · Tab คอร์ดถัดไป</span>
+    <kbd>บรรทัดเนื้อ</kbd><span>พิมพ์/ลบได้อิสระ คอร์ดไม่ขยับ · Enter เพิ่มคู่บรรทัด · พิมพ์ [Am] กลางเนื้อเพื่อยกเป็นคอร์ด</span>
+    <kbd>ท่อน</kbd><span>หัวท่อน: ลาก ⋮⋮ เพื่อย้าย · เลือกชื่อท่อน · ⧉ สำเนา · 🗑 ลบ · ▾ พับ · แตะบรรทัดเนื้อแล้วใช้ปุ่มท่อนด้านล่างเพื่อกระโดด/ลากสลับ/เพิ่มท่อน</span>
+  </div>
+  <div class="help-h">แทป</div>
+  <div class="help-grid">
+    <kbd>TAB＋</kbd><span>ที่หัวท่อน: เพิ่มแทปใต้ท่อน (ตารางใหม่ · วางแทป ASCII · นำเข้า .gp บนคอม) · แตะแทปเพื่อแก้ไข · ▾ ย่อ/ขยาย</span>
+    <kbd>ตาราง</kbd><span>แตะตำแหน่งบนแทปหรือใช้ ← → ↑ ↓ · กดตัวเลข (กด 1 แล้ว 2 เร็วๆ = 12) · เลือกความยาวโน้ต · ปุ่มเทคนิคใช้กับโน้ตที่เคอร์เซอร์</span>
+    <kbd>วลี</kbd><span>ปกติแบ่งวลีตามเส้นกั้นห้อง | · กด “คลุมช่วง” แล้วเลื่อนไปจังหวะสุดท้าย → “กำหนดเป็นวลี” เพื่อให้ Transpose ย้ายสายทั้งช่วงไปด้วยกัน</span>
+    <kbd>Transpose</kbd><span>เลขช่องต่ำกว่า 0 หรือเกินช่อง 21 → ย้ายสายทั้งวลีให้อยู่ในกรอบนิ้ว 3NPS (ห่างกันไม่เกิน 5 ช่อง) · ย้ายไม่ได้ → ยกขึ้น/ลง 1 ออกเทฟ (ขึ้นเครื่องหมาย 8va / 8vb)</span>
+  </div>
+  <div class="help-h">คลุม / คัดลอก</div>
+  <div class="help-grid">
+    <kbd>ดับเบิลคลิก</kbd><span>คลุมทั้งบรรทัดที่คลิก (เปิด “เลือกทั้งบรรทัด” อยู่ = คลุมทั้งคอร์ดและเนื้อร้อง)</span>
+    <kbd>⇧← ⇧→</kbd><span>คลุมทีละตัว · ⌥⇧ ทีละคำ · ⌘⇧ ถึงต้น/ท้ายบรรทัด</span>
+    <kbd>⌥1 ⌥2</kbd><span>เปิด/ปิด เลือกทั้งบรรทัด · เปิด/ปิด ย้ายคอร์ด</span>
+    <kbd>▭ เปิด</kbd><span>คลุมทั้งคู่บรรทัด (คอร์ด + เนื้อ)</span>
+    <kbd>▭ ปิด</kbd><span>ลากในบรรทัดเนื้อ = คลุมตัวอักษร (ข้ามบรรทัดได้) · ลากในบรรทัดคอร์ด = คลุมคอร์ดในช่วง / ข้ามบรรทัด = ทั้งบรรทัดคอร์ด</span>
+    <kbd>⌘C ⌘X ⌘V</kbd><span>คัดลอก ตัด วาง · Delete ลบ · Esc ยกเลิก · ⌘A เลือกทั้งเพลง</span>
+  </div>
+  <div class="help-h">ทั่วไป</div>
+  <div class="help-grid">
+    <kbd>⌘Z / ⌘⇧Z</kbd><span>ย้อนกลับ / ทำซ้ำ</span>
+    <kbd>⌘F ⌘P</kbd><span>ค้นหา / แทนที่ · พิมพ์</span>
+  </div>
+  <div class="help-h">ไฟล์และโฟลเดอร์</div>
+  <div class="help-grid">
+    <kbd>⌘S</kbd><span>บันทึกลงโฟลเดอร์ FretFlow / ChordPro เป็น “ชื่อเพลง ศิลปิน.txt” · เพลงที่เปิดจากไฟล์จะบันทึกทับไฟล์เดิม · แก้ชื่อเพลงแล้วชื่อไฟล์เปลี่ยนตาม · ชื่อซ้ำจะถามว่าเขียนทับหรือเก็บทั้งคู่</span>
+    <kbd>⌘O</kbd><span>เปิดไฟล์มาแก้ไข (เริ่มที่โฟลเดอร์ ChordPro) · รายการไฟล์ทั้งหมดดูได้ที่เมนู → คลังเพลง</span>
+    <kbd>รูป PNG</kbd><span>บันทึกลงโฟลเดอร์ FretFlow / Images</span>
+    <kbd>ชี้ค้าง</kbd><span>ชี้เมาส์บนปุ่ม (หรือแตะค้างบนจอสัมผัส) เพื่อดูชื่อปุ่มและคีย์ลัด</span>
+  </div>
+  <div class="dlg-actions"><button class="btn pri" data-close>เข้าใจแล้ว</button></div>
+</div></div>
+
+<script src="js/tab-core.js"></script>
+<script src="js/tab-view.js"></script>
+<script src="js/tab-editor.js"></script>
+<script src="js/gp-import.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
