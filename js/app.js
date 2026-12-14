@@ -1560,7 +1560,7 @@ let tabAddSi = 0;
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tabline],[data-tabtog],[data-tabedit],[data-tabdel],[data-addtab]'); if (!t) return;
   if (t.dataset.tabline) { const [si, id, li, d] = t.dataset.tabline.split(':'); setLineBars(+si, id, +li, +d); return; }
-  if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk)); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
+  if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk), gpStore()); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
   const [si, id] = (t.dataset.tabtog || t.dataset.tabedit || t.dataset.tabdel).split(':');
   if (t.dataset.tabtog) toggleTab(+si, id); else if (t.dataset.tabedit) openTabEditor(+si, id); else deleteTab(+si, id);
 });
@@ -1819,7 +1819,8 @@ function metaLine(opts) {
   if (opts.tune && m.tuning) parts.push(m.tuning);
   return parts.join(' · ');
 }
-function buildPreview(n, width) {
+/** full = width for tabs that ignore page margins / section indent (view page: edge to edge) */
+function buildPreview(n, width, full) {
   const pm = previewModel(song, n, ui.compact);
   let h = '<div class="pv">';
   if (song.title || song.artist) h += `<div class="pv-head">${song.title ? `<div class="pv-title">${esc(song.title)}</div>` : ''}${song.artist ? `<div class="pv-artist">${esc(song.artist)}</div>` : ''}</div><hr class="pv-rule">`;
@@ -1842,7 +1843,7 @@ function buildPreview(n, width) {
       h += '</div>';
     });
     if (!it.lines.length && it.label === 'inline') h += `<div><span class="pv-badge">${esc(it.name)}</span></div>`;
-    h += tabsViewHTML(it.index, it.tabs, n, (width || 600) - it.indent * ui.pfs * 2.65);
+    h += tabsViewHTML(it.index, it.tabs, n, full ? full : (width || 600) - it.indent * ui.pfs * 2.65);
     h += '</div>';
   }
   return h + '</div>';
@@ -1858,7 +1859,7 @@ function tabLayout(block, n, width, scale, phrases) {
 function tabsViewHTML(si, tabs, n, width) {
   if (!tabs || !tabs.length) return '';
   return tabs.map((b, k) => `<div class="tabblk${b.collapsed ? ' shut' : ''}"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button>` +
-    (b.collapsed ? '' : tabSheetHTML(si, b, tabLayout(b, n, Math.max(230, width - LINE_BTN_W), tabScale(), false))) + '</div>').join('');
+    (b.collapsed ? '' : `<div class="tabwrap">${FFTabView.toSVG(tabLayout(b, n, Math.max(230, width), tabScale(), false))}</div>`) + '</div>').join('');
 }
 const LINE_BTN_W = 34;
 /** tab svg plus a + / − pair at the end of every system (bars on that line); edit = tapping the tab opens the editor */
@@ -1971,7 +1972,7 @@ function renderSongImage(opts) {
   const ctx = cv.getContext('2d'); ctx.scale(scale, scale);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'alphabetic';
   for (const o of ops) {
-    if (o.t === 'tab') { FFTabView.draw(ctx, o.L, o.x, o.y, { fg: '#111', num: '#111', muted: '#8a8a8a', acc: '#111', bg: '#fff' }); continue; }
+    if (o.t === 'tab') { FFTabView.draw(ctx, o.L, o.x, o.y, { fg: '#111', num: '#111', num2: '#9B1C1C', muted: '#8a8a8a', acc: '#111', bg: '#fff' }); continue; }
     if (o.t === 'rule') { ctx.fillStyle = '#333'; ctx.fillRect(M - 16, o.y, W - (M - 16) * 2, 4); continue; }
     if (o.t === 'kbadge') { ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(o.x, o.y, o.w, o.h, 6) : ctx.rect(o.x, o.y, o.w, o.h); ctx.stroke(); ctx.fillStyle = '#b45309'; ctx.font = o.f; ctx.textAlign = 'left'; ctx.fillText(o.s, o.x + 10, o.y + o.h * 0.78); continue; }
     if (o.t === 'badge') { ctx.fillStyle = o.c; const r = o.h / 2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(o.x, o.y, o.w, o.h, r) : ctx.rect(o.x, o.y, o.w, o.h); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = o.f; ctx.textAlign = 'left'; ctx.fillText(o.s, o.x + 10, o.y + o.h * 0.78); continue; }
@@ -2144,7 +2145,9 @@ const newSongId = () => 's' + Date.now().toString(36) + Math.random().toString(3
 let libCache = {}; const libSig = {};
 const loadLib = () => libCache;
 function libPut(id, entry) { const json = JSON.stringify(entry.song, noVC); if (libSig[id] === json && libCache[id]) return; libSig[id] = json; libCache[id] = entry; idb.set('song:' + id, { song: JSON.parse(json), updated: entry.updated }); }
-function libDel(id) { delete libCache[id]; delete libSig[id]; idb.del('song:' + id); }
+function libDel(id) { delete libCache[id]; delete libSig[id]; idb.del('song:' + id); idb.del('gp:' + id); }
+/** the .gp file imported into this song, kept on this device only (not in backups) */
+const gpStore = () => songId ? { load: () => idb.get('gp:' + songId), save: f => idb.set('gp:' + songId, f) } : null;
 async function libBoot() {
   const rows = await idb.all('song:');
   rows.forEach(([k, v]) => { if (v && v.song) { const id = k.slice(5); libCache[id] = v; libSig[id] = JSON.stringify(v.song, noVC); } });
@@ -2178,13 +2181,18 @@ function sanitizeSong(s) {
 function sanitizeTabs(t) {
   if (!Array.isArray(t)) return [];
   const DUR = [1, 2, 4, 8, 16, 32];
-  return t.filter(b => b && Array.isArray(b.bars)).map(b => ({ id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),
-    phrases: Array.isArray(b.phrases) ? b.phrases.filter(p => p && p.a && p.b).map(p => ({ a: String(p.a), b: String(p.b) })) : [],
-    bars: b.bars.filter(x => x && Array.isArray(x.beats)).map(x => ({ ts: Array.isArray(x.ts) ? [clamp(+x.ts[0] || 4, 1, 32), DUR.includes(+x.ts[1]) ? +x.ts[1] : 4] : null,
+  const phr = ps => Array.isArray(ps) ? ps.filter(p => p && p.a && p.b).map(p => ({ a: String(p.a), b: String(p.b) })) : [];
+  const bars = list => list.filter(x => x && Array.isArray(x.beats)).map(x => ({ ts: Array.isArray(x.ts) ? [clamp(+x.ts[0] || 4, 1, 32), DUR.includes(+x.ts[1]) ? +x.ts[1] : 4] : null,
       ...(x.rs ? { rs: true } : {}), ...(+x.re >= 2 ? { re: clamp(Math.round(+x.re), 2, 99) } : {}),
       ...(Array.isArray(x.alt) && x.alt.length ? { alt: [...new Set(x.alt.map(n => Math.round(+n)).filter(n => n >= 1 && n <= 99))].sort((a, c) => a - c) } : {}),
       beats: x.beats.filter(Boolean).map(bt => ({ ...bt, id: String(bt.id || FFTab.id()), dur: DUR.includes(+bt.dur) ? +bt.dur : 8, dot: bt.dot ? 1 : 0, tup: bt.tup === 3 ? 3 : 0,
-        notes: Array.isArray(bt.notes) ? bt.notes.filter(n => n && +n.s >= 1 && +n.s <= 6).map(n => ({ ...n, s: +n.s, f: clamp(Math.round(+n.f || 0), 0, 30) })) : [] })) })).filter(x => x.beats.length) })).filter(b => b.bars.length);
+        notes: Array.isArray(bt.notes) ? bt.notes.filter(n => n && +n.s >= 1 && +n.s <= 6).map(n => ({ ...n, s: +n.s, f: clamp(Math.round(+n.f || 0), 0, 30) })) : [] })) })).filter(x => x.beats.length);
+  return t.filter(b => b && Array.isArray(b.bars)).map(b => {
+    const o = { id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),
+      phrases: phr(b.phrases), bars: bars(b.bars) };
+    if (b.harm && Array.isArray(b.harm.bars)) { o.harm = { bars: bars(b.harm.bars), phrases: phr(b.harm.phrases) }; FFTab.syncHarm(o, song && song.meta && song.meta.time); }
+    return o;
+  }).filter(b => b.bars.length);
 }
 let saveTimer = null;
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
@@ -2649,7 +2657,7 @@ function renderView() {
   const box = $('#vw-scroll'), st = box.scrollTop;
   $('#vw').style.setProperty('--pvfont', THAI_FONT);
   // laid out as an A4-wide sheet, then zoomed to the screen width (same line breaks on every device)
-  $('#vw').innerHTML = buildPreview(n, A4_W - 52);
+  $('#vw').innerHTML = buildPreview(n, A4_W - 52, A4_W - 8);
   $('#vw').style.zoom = Math.max(0.3, box.clientWidth / A4_W).toFixed(4);
   box.scrollTop = st;
 }

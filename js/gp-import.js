@@ -57,42 +57,58 @@
     return block;
   }
 
-  function dialog(score, onOk) {
+  function dialog(score, onOk, file) {
     const tracks = score.tracks.map((t, i) => ({ i, name: t.name || ('Track ' + (i + 1)), staff: t.staves[0] })).filter(t => t.staff && t.staff.isStringed !== false && t.staff.tuning && t.staff.tuning.length === 6);
     if (!tracks.length) { (root.FFToast || alert)('ไม่พบแทร็กกีตาร์ 6 สายในไฟล์นี้'); return; }
     const total = score.masterBars.length;
     const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="dlg sm">
-      <h3>นำเข้า Guitar Pro</h3><p class="sub">${esc(score.title || '')}${score.artist ? ' · ' + esc(score.artist) : ''} · ${total} ห้อง</p>
-      <div class="find-grid"><label>แทร็ก</label><select class="inp" id="gp-tr">${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
+      <h3>นำเข้า Guitar Pro</h3><p class="sub">${file ? '📄 ' + esc(file.name) + ' · ' : ''}${esc(score.title || '')}${score.artist ? ' · ' + esc(score.artist) : ''} · ${total} ห้อง
+        ${file && file.stored ? '<button class="mini" data-new>เปลี่ยนไฟล์</button>' : ''}</p>
+      <div class="find-grid"><label>แทร็ก (ไลน์หลัก)</label><select class="inp" id="gp-tr">${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
+      <label>ไลน์ประสาน</label><select class="inp" id="gp-h"><option value="">ไม่มี</option>${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
       <label>จากห้อง</label><input class="inp" id="gp-a" type="number" min="1" max="${total}" value="1">
       <label>ถึงห้อง</label><input class="inp" id="gp-b" type="number" min="1" max="${total}" value="${Math.min(total, 8)}"></div>
-      <p class="sub">แทปที่ได้จะเป็น 1 บล็อกใต้ท่อนที่เลือกไว้ แก้ไขต่อได้ในตาราง</p>
+      <p class="sub">แทปที่ได้จะเป็น 1 บล็อกใต้ท่อนที่เลือกไว้ แก้ไขต่อได้ในตาราง · ไฟล์นี้เก็บไว้กับเพลงแล้ว ครั้งหน้าแค่ใส่เลขห้อง</p>
       <div class="dlg-actions"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>นำเข้า</button></div></div>`;
     document.body.appendChild(m);
     m.addEventListener('click', e => {
       if (e.target.closest('[data-x]')) return m.remove();
+      if (e.target.closest('[data-new]')) { m.remove(); return file.repick(); }
       if (!e.target.closest('[data-ok]')) return;
       const t = score.tracks[+m.querySelector('#gp-tr').value].staves[0];
       let a = Math.max(1, Math.min(total, +m.querySelector('#gp-a').value || 1)), b = Math.max(1, Math.min(total, +m.querySelector('#gp-b').value || a));
       if (a > b) [a, b] = [b, a];
-      m.remove(); onOk(toBlock(score, t, a, b));
+      const hv = m.querySelector('#gp-h').value, blk = toBlock(score, t, a, b);
+      if (hv !== '') blk.harm = { bars: toBlock(score, score.tracks[+hv].staves[0], a, b).bars.map(x => ({ ts: null, beats: x.beats })), phrases: [] };
+      m.remove(); onOk(blk);
     });
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  function pick(onBlock) {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.gp,.gpx,.gp3,.gp4,.gp5';
-    inp.onchange = async () => {
-      const f = inp.files[0]; if (!f) return;
-      const toast = root.FFToast || alert;
+  /** store = { load() → {name, bytes} | undefined, save({name, bytes}) } : the file kept with the song, so later
+      imports only ask for bar numbers. Without a stored file (or on "เปลี่ยนไฟล์") a file picker opens. */
+  async function pick(onBlock, store) {
+    const toast = root.FFToast || alert;
+    const show = async (f, stored) => {
       try {
-        toast('กำลังอ่าน ' + f.name + '…');
         const at = await loadLib();
-        const score = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await f.arrayBuffer()), new at.Settings());
-        dialog(score, b => { onBlock(b); toast('นำเข้าแทป ' + b.bars.length + ' ห้องแล้ว'); });
-      } catch (e) { toast('อ่านไฟล์ไม่ได้: ' + (e && e.message || e)); }
+        const score = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(f.bytes), new at.Settings());
+        dialog(score, b => { onBlock(b); toast('นำเข้าแทป ' + b.bars.length + ' ห้องแล้ว'); }, { name: f.name, stored, repick: browse });
+        return true;
+      } catch (e) { toast('อ่านไฟล์ไม่ได้: ' + (e && e.message || e)); return false; }
     };
-    inp.click();
+    function browse() {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.gp,.gpx,.gp3,.gp4,.gp5';
+      inp.onchange = async () => {
+        const fl = inp.files[0]; if (!fl) return;
+        toast('กำลังอ่าน ' + fl.name + '…');
+        const f = { name: fl.name, bytes: new Uint8Array(await fl.arrayBuffer()) };
+        if (await show(f, false) && store) store.save(f);
+      };
+      inp.click();
+    }
+    const kept = store && await store.load();
+    if (kept && kept.bytes) show(kept, true); else browse();
   }
   root.FFGp = { pick, toBlock };
 })(window);

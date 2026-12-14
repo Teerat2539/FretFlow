@@ -13,7 +13,7 @@
   --text:#2B2B2B; --muted:#6B6457; --dim:#9A9384;
   --accent:#1F4E79; --accent-bg:#E1E9F1; --on-accent:#ffffff; --chord:#C0392B; --chord-bg:#F5DCD5; --chord-line:#C0392B; --on-chord:#ffffff;
   --danger:#B42318; --ok:#2E7D32; --sel:#D5E1EC; --tx:#1F4E79; --tx-bg:#E1E9F1;
-  --tab-fg:#2B2B2B; --tab-num:#1F4E79; --tab-line:#A39A88; --tab-bg:var(--bg); --shadow:rgba(60,45,20,.14);
+  --tab-fg:#2B2B2B; --tab-num:#1F4E79; --tab-num2:#9B1C1C; --tab-line:#A39A88; --tab-bg:var(--bg); --shadow:rgba(60,45,20,.14);
   color-scheme:light;
   --mono:'JetBrains Mono',Consolas,'Courier New',monospace;
   --thai:'Sarabun','Noto Sans Thai','Leelawadee UI',Thonburi,Tahoma,sans-serif;
@@ -23,13 +23,13 @@ html[data-theme=dark]{--bg:#000000; --surface:#111111; --panel:#0A0A0A; --panel2
   --text:#FFFFFF; --muted:#A9A9A9; --dim:#6E6E6E;
   --accent:#9BE7FF; --accent-bg:#0D2A33; --on-accent:#000000; --chord:#FFD60A; --chord-bg:#3A3000; --chord-line:#FFD60A; --on-chord:#000000;
   --danger:#FF6B6B; --ok:#5BD06B; --sel:#123544; --tx:#9BE7FF; --tx-bg:#0D2A33;
-  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6);
+  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-num2:#FF8A80; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6);
   color-scheme:dark;}
 @media (prefers-color-scheme:dark){html[data-theme=system]{--bg:#000000; --surface:#111111; --panel:#0A0A0A; --panel2:#1C1C1C; --line:#2A2A2A; --line2:#3B3B3B;
   --text:#FFFFFF; --muted:#A9A9A9; --dim:#6E6E6E;
   --accent:#9BE7FF; --accent-bg:#0D2A33; --on-accent:#000000; --chord:#FFD60A; --chord-bg:#3A3000; --chord-line:#FFD60A; --on-chord:#000000;
   --danger:#FF6B6B; --ok:#5BD06B; --sel:#123544; --tx:#9BE7FF; --tx-bg:#0D2A33;
-  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6);
+  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-num2:#FF8A80; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6);
   color-scheme:dark;}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--thai);-webkit-text-size-adjust:100%}
@@ -363,6 +363,7 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 #vw .pv{width:794px;margin:0;padding:22px 26px 45vh}
 .vw-scroll{overflow-x:hidden}
 #vw .pv-ctl{display:none!important}
+#vw .tabblk{margin-left:calc(-22px - var(--ind) * var(--lv));width:788px}   /* tabs run edge to edge (4px gap), past page margin and section indent */
 #vw .pv-sec:hover{background:none}
 /* tab blocks */
 .tabblk{margin:.25em 0 .5em}

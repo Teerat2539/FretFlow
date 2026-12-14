@@ -1,7 +1,9 @@
 /* FretFlow — tab core: data model, ASCII import, smart transpose (pure logic, no DOM).
    Works in the browser (window.FFTab) and in Node (module.exports) for tests.
 
-   block = { id, collapsed, perLine?:1..8 (bars per system, default 4), bars:[bar], phrases:[{a:beatId, b:beatId}] }
+   block = { id, collapsed, perLine?, lines?:[bars per system], bars:[bar], phrases:[{a:beatId, b:beatId}],
+             harm?:{ bars:[bar], phrases:[] } }   harm = second line played together (harmony); same bar count,
+             its bars only hold beats — time signature / repeats / endings always come from the main bars
    bar   = { ts?:[num,den], rs?:true (repeat open), re?:2.. (repeat close, times played), alt?:[1,2..] (ending numbers), beats:[beat] }
            ts only where the time signature changes
    beat  = { id, dur:1|2|4|8|16|32, dot:0|1, tup:0|3, pm?, ring?, notes:[note] }   notes:[] = rest
@@ -41,11 +43,22 @@
   /** length of a beat in quarter notes */
   function beatLen(b) { let q = 4 / b.dur; if (b.dot) q *= 1.5; if (b.tup === 3) q *= 2 / 3; return q; }
   /** how full each bar is, in quarter notes: [{ have, need }] — have !== need means the bar is short or too long */
-  function barFill(block, songTime) {
-    const sigs = barSigs(block, songTime);
+  function barFill(block, songTime, meta = block) {
+    const sigs = barSigs(meta, songTime);
     return block.bars.map((bar, i) => ({ have: bar.beats.reduce((a, b) => a + beatLen(b), 0), need: sigs[i][0] * 4 / sigs[i][1] }));
   }
   const barOk = f => Math.abs(f.have - f.need) < 1e-6;
+  /** a bar of rests filling the time signature: quarter rests (dotted-eighth meters get eighths) */
+  function restBar(sig) { const [nu, de] = sig, d = de >= 8 ? de : 4, n = Math.max(1, Math.round(nu * d / de)); return { ts: null, beats: Array.from({ length: n }, () => mkBeat(d)) }; }
+  /** keep harm.bars the same length as the main bars */
+  function syncHarm(block, songTime) {
+    if (!block.harm) return;
+    const sigs = barSigs(block, songTime), hb = block.harm.bars;
+    while (hb.length < block.bars.length) hb.push(restBar(sigs[hb.length]));
+    hb.length = block.bars.length;
+    hb.forEach((b, i) => { if (!b.beats.length) hb[i] = restBar(sigs[i]); });
+    block.harm.phrases = block.harm.phrases || [];
+  }
   function flatBeats(block) { const out = []; block.bars.forEach((bar, bi) => bar.beats.forEach((bt, k) => out.push({ beat: bt, bar: bi, k }))); return out; }
   /** time signature in effect for every bar */
   function barSigs(block, songTime) {
@@ -81,6 +94,7 @@
     const out = clone(block), warn = [];
     if (!n) return { block: out, warn };
     for (const g of phraseGroups(out)) relocatePhrase(g, n, tuning, warn);
+    if (out.harm) for (const g of phraseGroups({ bars: out.harm.bars, phrases: out.harm.phrases || [] })) relocatePhrase(g, n, tuning, warn);
     return { block: out, warn };
   }
   function relocatePhrase(beats, n, tuning, warn) {
@@ -226,7 +240,7 @@
     return t;
   }
 
-  const api = { MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, flatBeats, barSigs, parseTime,
+  const api = { MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, restBar, syncHarm, flatBeats, barSigs, parseTime,
     phraseGroups, phraseAt, transposeBlock, parseAscii, toAscii, noteText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FFTab = api;
 })(typeof window !== 'undefined' ? window : globalThis);
