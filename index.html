@@ -214,8 +214,16 @@
   <div class="choice">
     <button class="copt" data-act="new-blank"><b><span class="ms" data-fb="📄">note_add</span> กระดาษเปล่า</b><span>เริ่มเขียนเพลงเองตั้งแต่ต้น</span></button>
     <button class="copt" data-act="new-import"><b><span class="ms" data-fb="⇩">input</span> นำเข้าคอร์ดเพลง</b><span>วางคอร์ดจากเว็บ (คอร์ดบน / เนื้อร้องล่าง) หรือโค้ด ChordPro</span></button>
+    <button class="copt" data-act="new-lsh"><b><span class="ms" data-fb="🔗">link</span> ดึงจาก LSH</b><span>ค้นเพลงจากฐานหลักของวงและคลังคอร์ด LSH (ต้องล็อกอินแอป LSH)</span></button>
   </div>
   <div class="dlg-actions"><button class="btn" data-close>ยกเลิก</button></div>
+</div></div>
+
+<div class="modal" id="m-lshfind" hidden><div class="dlg">
+  <h3>ดึงเพลงจาก LSH</h3><p class="sub" id="lf-st"></p>
+  <input class="inp" id="lf-q" type="search" placeholder="ชื่อเพลง หรือ ศิลปิน" autocomplete="off" spellcheck="false">
+  <div class="lp-list lf-list" id="lf-list"></div>
+  <div class="dlg-actions"><button class="btn" data-close>ปิด</button></div>
 </div></div>
 
 <div class="modal" id="m-import" hidden><div class="dlg wide">

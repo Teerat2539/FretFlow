@@ -515,3 +515,8 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .gp-view{flex:1;min-height:200px;max-height:calc(100dvh - 330px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px;--tab-bg:var(--surface);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #gp-hl{position:absolute;inset:0;pointer-events:none}
 .gp-sel{position:absolute;background:var(--accent);opacity:.18;border-radius:4px}
+/* new song from LSH */
+.lf-list{margin-top:10px;max-height:min(55dvh,460px);overflow:auto;display:flex;flex-direction:column;gap:6px}
+.lf-src{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);flex:none}
+.lf-src.main{border-color:var(--accent);color:var(--accent)}
+.lf-have{font-size:11px;color:var(--muted);flex:none}

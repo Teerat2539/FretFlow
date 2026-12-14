@@ -1,5 +1,5 @@
 /* FretFlow offline cache — bump VERSION on every deploy so phones pick up the new files. */
-const VERSION = 'fretflow-v12';
+const VERSION = 'fretflow-v13';
 const FILES = [
     "./",
     "index.html",

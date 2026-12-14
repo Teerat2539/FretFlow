@@ -1702,6 +1702,7 @@ const ACTIONS = {
   new: () => { closeAllPops(); closeModal('m-lib'); save(); openModal('m-new'); },
   'new-blank': () => { closeModal('m-new'); newSong(); go('edit'); },
   'new-import': () => { closeModal('m-new'); openImport('', true); },
+  'new-lsh': () => { closeModal('m-new'); lshFindOpen(); },
   library: () => { closeAllPops(); openLibrary(); }, open: () => { closeAllPops(); openFile(); },
   find: () => { closeAllPops(); openFind(); }, help: () => { closeAllPops(); openModal('m-help'); },
   'key-none': () => keyTarget == null ? setKey('') : setSectionKey(keyTarget, ''),
@@ -2823,9 +2824,14 @@ function lshFind(sid, title, artist) {
   const ids = Object.keys(libCache).filter(id => libCache[id] && libCache[id].song);
   let hit = ids.find(id => libCache[id].song.lsh === sid); if (hit || !title) return hit || null;
   const t = lshNorm(title), a = lshNorm(artist);
-  hit = ids.find(id => { const s = libCache[id].song; return !s.lsh && !s.lshMedley && lshNorm(s.title) === t && (!a || !s.artist || lshNorm(s.artist) === a); });
+  hit = lshLocal(title, artist, true);
   if (hit) lshMark(hit, sid);
   return hit || null;
+}
+/** local song with this title (and artist, when both have one); unlinked: skip songs already linked to another LSH song */
+function lshLocal(title, artist, unlinked) {
+  const t = lshNorm(title), a = lshNorm(artist);
+  return Object.keys(libCache).find(id => { const s = libCache[id] && libCache[id].song; return s && !s.lshMedley && !(unlinked && s.lsh) && lshNorm(s.title) === t && (!a || !s.artist || lshNorm(s.artist) === a); }) || null;
 }
 /** LSH lines {c: chord line, l: lyrics, a: chord offsets in l} → FretFlow lines (columns are graphemes) */
 function lshLines(lines) {
@@ -2883,6 +2889,59 @@ async function lshFill() {
   }
   lshSync(false);
 }
+/* ---------- new song from LSH: search the band's songs (main) and the chord catalog (second) ---------- */
+let lshCat = null;   // [{src: 'main'|'cat', sid, bk, t, a, k, n}] — kept in IndexedDB, refreshed once a day when online
+async function lshCatLoad() {
+  if (!lshCat) { const c = await idb.get('lshcat'); if (c && c.rows) { lshCat = c.rows; lshCat.at = c.at; } }
+  if ((!lshCat || Date.now() - lshCat.at > 864e5) && navigator.onLine) {
+    $('#lf-st').textContent = 'กำลังโหลดรายชื่อเพลงจาก LSH… (ครั้งแรกอาจนานสักครู่)';
+    try {
+      const [main, cat] = await Promise.all([lshGet(LSH_DB, 'songs'), lshGet(LSH_CHORDS, 'catalogIndex')]);
+      const rows = [], bks = new Set();
+      Object.entries(main || {}).forEach(([sid, x]) => { if (!x || !x.title) return; rows.push({ src: 'main', sid, bk: x.bk || '', t: String(x.title), a: String(x.artist || ''), k: String(x.key || '') }); if (x.bk) bks.add(x.bk); });
+      Object.values(cat || {}).forEach(x => { if (Array.isArray(x) && x[0] && x[1] && !bks.has(x[0])) rows.push({ src: 'cat', bk: String(x[0]), t: String(x[1]), a: String(x[2] || ''), k: String(x[3] || '') }); });
+      const at = Date.now(); idb.set('lshcat', { at, rows }); lshCat = rows; lshCat.at = at;
+    } catch (e) { if (!lshCat) { $('#lf-st').textContent = 'โหลดรายชื่อเพลงไม่สำเร็จ — ลองใหม่อีกครั้ง'; return; } }
+  }
+  if (!lshCat) { $('#lf-st').textContent = 'ต่ออินเทอร์เน็ตก่อน เพื่อโหลดรายชื่อเพลงจาก LSH'; return; }
+  lshCat.forEach(r => { if (!r.n) r.n = lshNorm(r.t + r.a); });
+  $('#lf-st').textContent = `ฐานหลัก ${lshCat.filter(r => r.src === 'main').length} · คลังคอร์ด ${lshCat.filter(r => r.src === 'cat').length} เพลง`;
+  lshFindRender();
+}
+function lshFindOpen() {
+  if (!lshSession()) { toast('ล็อกอินแอป LSH ก่อน (สมาชิก) แล้วกลับมาใหม่', true); return; }
+  $('#lf-q').value = ''; $('#lf-list').innerHTML = ''; $('#lf-st').textContent = '';
+  openModal('m-lshfind'); setTimeout(() => $('#lf-q').focus(), 30);
+  lshCatLoad();
+}
+function lshFindRender() {
+  const q = lshNorm($('#lf-q').value), L = $('#lf-list');
+  if (!lshCat || !q) { L.innerHTML = lshCat ? '<div class="lp-empty">พิมพ์ชื่อเพลงหรือศิลปิน</div>' : ''; return; }
+  const hits = lshCat.filter(r => r.n.includes(q)).sort((x, y) => (x.src === 'main' ? 0 : 1) - (y.src === 'main' ? 0 : 1)).slice(0, 60);
+  L.innerHTML = hits.map(r => {
+    const have = (r.sid && Object.values(libCache).some(e => e && e.song && e.song.lsh === r.sid)) || lshLocal(r.t, r.a);
+    return `<div class="lp-row" data-lf="${lshCat.indexOf(r)}"><div class="lt"><b>${esc(r.t)}</b><span>${esc([r.a, r.k && 'Key ' + r.k].filter(Boolean).join(' · '))}</span></div>` +
+      (have ? '<span class="lf-have">มีในเครื่องแล้ว</span>' : '') + `<span class="lf-src${r.src === 'main' ? ' main' : ''}">${r.src === 'main' ? 'หลัก' : 'รอง'}</span></div>`;
+  }).join('') || '<div class="lp-empty">ไม่พบเพลงนี้ใน LSH</div>';
+}
+async function lshFindPick(r) {
+  // already here → open it (a main-list song gets linked, so the LSH queue opens this one too)
+  let id = r.src === 'main' ? lshFind(r.sid, r.t, r.a) : lshLocal(r.t, r.a);
+  if (!id) {
+    if (!navigator.onLine) return toast('ต่ออินเทอร์เน็ตก่อน เพื่อดึงคอร์ด', true);
+    toast('กำลังดึงคอร์ด ' + r.t + '…');
+    try {
+      const own = r.src === 'main' ? await lshGet(LSH_DB, 'songContent/' + r.sid) : null;
+      const rec = own && own.s ? own : r.bk ? await lshGet(LSH_CHORDS, 'chordBank/' + r.bk) : null;
+      if (!rec || !rec.s) return toast('เพลงนี้ไม่มีคอร์ดใน LSH', true);
+      id = newSongId(); libPut(id, { song: lshToSong(rec, r.src === 'main' ? r.sid : '', r.t, r.a), updated: Date.now() });
+    } catch (e) { return toast('ดึงคอร์ดไม่สำเร็จ ลองใหม่อีกครั้ง', true); }
+  }
+  closeModal('m-lshfind');
+  if (openSong(id)) { setPlay = null; closeDrawer(); go('view'); }
+}
+$('#lf-q').addEventListener('input', lshFindRender);
+$('#lf-list').addEventListener('click', e => { const r = e.target.closest('[data-lf]'); if (r && lshCat) lshFindPick(lshCat[+r.dataset.lf]); });
 function lshPickSec(src, x) {
   const n = String(x.n || '').trim().toLowerCase(), i = +x.i || 0;
   const c = src.sections.map((sc, k) => [sc, k]).filter(([sc]) => n && sc.name.trim().toLowerCase() === n);
