@@ -86,6 +86,7 @@
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="drawer">
+ <div class="dr-pane" id="dr-songs">
   <div class="dr-head"><b>เพลงทั้งหมด</b><span class="sp"></span>
     <button class="tb ic" data-act="new" data-tip="เพลงใหม่"><span class="ms" data-fb="＋">add</span></button>
     <button class="tb ic" id="b-libmenu" data-tip="นำเข้า / สำรองข้อมูล"><span class="ms" data-fb="⋯">more_horiz</span></button></div>
@@ -96,7 +97,29 @@
     <button class="btn" data-act="lp-share"><span class="ms" data-fb="⇪">ios_share</span> แชร์</button>
     <button class="btn" data-act="lp-del" style="color:var(--danger)"><span class="ms" data-fb="🗑">delete</span> ลบ</button>
     <button class="btn" data-act="lp-selx">ยกเลิก</button></div>
+ </div>
+ <div class="dr-pane hide" id="dr-sets">
+  <div class="dr-head" id="st-head"></div>
+  <div class="lp-list" id="st-list"></div>
+ </div>
+ <nav class="dr-tabs">
+  <button data-drtab="songs" class="on"><span class="ms" data-fb="♪">music_note</span>Songs</button>
+  <button data-drtab="sets"><span class="ms" data-fb="☰">library_music</span>Sets</button>
+  <button disabled data-tip="เร็วๆ นี้"><span class="ms" data-fb="⛓">link</span>LSH</button>
+ </nav>
 </aside>
+<div class="modal" id="m-setadd" hidden><div class="dlg wide sa-dlg">
+  <div class="sa-head"><button class="tb ic" data-close data-tip="ยกเลิก"><span class="ms" data-fb="✕">close</span></button><h3 id="sa-title">เพิ่มเพลง</h3><button class="tb ic" id="sa-ok" data-tip="บันทึก"><span class="ms" data-fb="✓">check</span></button></div>
+  <div class="sa-cols">
+    <div class="sa-col"><input class="inp" id="sa-q" type="search" placeholder="ค้นหา…" autocomplete="off"><div class="sa-list" id="sa-all"></div></div>
+    <div class="sa-col"><div class="sa-cap" id="sa-cap"></div><div class="sa-list" id="sa-set"></div></div>
+  </div>
+</div></div>
+<div class="pop menu" id="p-setrow" hidden>
+  <button class="mi" data-setrow="rename"><span class="ms" data-fb="✎">edit</span> เปลี่ยนชื่อเซ็ต</button>
+  <div class="mi-sep"></div>
+  <button class="mi" data-setrow="del" style="color:var(--danger)"><span class="ms" data-fb="🗑" style="color:var(--danger)">delete</span> ลบเซ็ต</button>
+</div>
 
 <div id="toast"></div>
 <div id="tip"></div>

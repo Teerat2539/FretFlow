@@ -2622,7 +2622,7 @@ window.addEventListener('popstate', route);
 
 /* ---------- song list: drawer from the left ---------- */
 let libSel = null, lpCtx = null, lpPress = null, lpSwallow = false;   // libSel: Set of ids while selecting
-function openDrawer() { save(); closeAllPops(); renderLibPage(); $('#drawer').classList.add('open'); $('#scrim').hidden = false; }
+function openDrawer() { save(); closeAllPops(); showDrTab(drTab); $('#drawer').classList.add('open'); $('#scrim').hidden = false; }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').hidden = true; libSel = null; }
 $('#scrim').addEventListener('click', closeDrawer);
 function renderLibPage() {
@@ -2668,7 +2668,7 @@ lpList.addEventListener('click', e => {
   const r = e.target.closest('[data-lp-open]'); if (!r) return;
   const id = r.dataset.lpOpen;
   if (libSel) { libSel.has(id) ? libSel.delete(id) : libSel.add(id); renderLibPage(); return; }
-  if (openSong(id)) { closeDrawer(); go('view'); }
+  if (openSong(id)) { setPlay = null; closeDrawer(); go('view'); }
 });
 // right click → row menu · long press → select mode
 lpList.addEventListener('contextmenu', e => {
@@ -2692,6 +2692,117 @@ $('#p-lprow').addEventListener('click', e => {
   else if (a === 'select') startSelect(id);
   else if (a === 'del') deleteSongs([id]);
 });
+/* ---------- sets: ordered song lists (drawer tab "Sets"), played with edge taps / swipes ---------- */
+let sets = [], drTab = 'songs', drSet = null, setPlay = null;   // setPlay: { id, i } while reading a set
+const saveSets = () => idb.set('sets', sets);
+const setById = id => sets.find(x => x.id === id);
+const setSongs = st => st.songs.filter(id => libCache[id]);         // songs deleted from the library drop out
+function showDrTab(t) {
+  drTab = t; $$('.dr-tabs [data-drtab]').forEach(b => b.classList.toggle('on', b.dataset.drtab === t));
+  $('#dr-songs').classList.toggle('hide', t !== 'songs'); $('#dr-sets').classList.toggle('hide', t !== 'sets');
+  if (t === 'sets') renderSets(); else renderLibPage();
+}
+$$('.dr-tabs [data-drtab]').forEach(b => b.addEventListener('click', () => showDrTab(b.dataset.drtab)));
+function renderSets() {
+  const st = drSet && setById(drSet); if (!st) drSet = null;
+  if (!st) {
+    $('#st-head').innerHTML = `<b>เซ็ต</b><span class="sp"></span><button class="tb ic" data-act="set-new" data-tip="เซ็ตใหม่">${I('add', '＋')}</button>`;
+    $('#st-list').innerHTML = sets.length ? sets.map(x => `<div class="lp-row" data-set-open="${x.id}"><div class="lt"><b>${esc(x.name)}</b><span>${setSongs(x).length} เพลง</span></div></div>`).join('')
+      : '<div class="lp-empty">ยังไม่มีเซ็ต — กด ＋ เพื่อสร้าง</div>';
+    return;
+  }
+  const ids = setSongs(st);
+  $('#st-head').innerHTML = `<button class="tb ic" data-act="set-back" data-tip="เซ็ตทั้งหมด">${I('chevron_left', '‹')}</button><b class="st-name">${esc(st.name)}</b><span class="sp"></span><button class="tb ic" data-act="set-add" data-tip="เพิ่ม / เรียงเพลง">${I('edit', '✎')}</button>`;
+  $('#st-list').innerHTML = ids.length ? ids.map((id, i) => { const sg = libCache[id].song; return `<div class="lp-row${setPlay && setPlay.id === st.id && setPlay.i === i ? ' cur' : ''}" data-set-song="${i}"><span class="st-n">${i + 1}</span><div class="lt"><b>${esc(sg.title || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key && 'Key ' + sg.key].filter(Boolean).join(' · '))}</span></div></div>`; }).join('')
+    : '<div class="lp-empty">เซ็ตนี้ยังไม่มีเพลง — กด ✎ เพื่อเพิ่ม</div>';
+}
+async function newSet() {
+  const name = await ask('ชื่อเซ็ตใหม่', 'เช่น งานวันศุกร์'); if (!name) return;
+  const st = { id: newSongId(), name, songs: [], updated: Date.now() }; sets.push(st); saveSets();
+  drSet = st.id; renderSets(); openSetAdd();
+}
+const stList = $('#st-list');
+let stPress = null, stCtx = null, stSwallow = false;
+stList.addEventListener('click', e => {
+  if (stSwallow) { stSwallow = false; return; }
+  const o = e.target.closest('[data-set-open]'); if (o) { drSet = o.dataset.setOpen; renderSets(); return; }
+  const r = e.target.closest('[data-set-song]'); if (r) playSet(drSet, +r.dataset.setSong);
+});
+// right click / long press on a set → rename / delete
+const setMenu = (id, x, y) => { stCtx = id; openPop('p-setrow', { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y }) }); };
+stList.addEventListener('contextmenu', e => { e.preventDefault(); const o = e.target.closest('[data-set-open]'); if (o && !stSwallow) setMenu(o.dataset.setOpen, e.clientX, e.clientY); });
+stList.addEventListener('pointerdown', e => {
+  stSwallow = false; const o = e.target.closest('[data-set-open]'); if (!o || e.button !== 0) return;
+  stPress = { x: e.clientX, y: e.clientY, t: setTimeout(() => { stPress = null; stSwallow = true; setMenu(o.dataset.setOpen, e.clientX, e.clientY); }, 450) };
+});
+stList.addEventListener('pointermove', e => { if (stPress && Math.abs(e.clientX - stPress.x) + Math.abs(e.clientY - stPress.y) > 8) { clearTimeout(stPress.t); stPress = null; } });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => stList.addEventListener(ev, () => { if (stPress) { clearTimeout(stPress.t); stPress = null; } }));
+$('#p-setrow').addEventListener('click', async e => {
+  const b = e.target.closest('[data-setrow]'), st = stCtx && setById(stCtx); if (!b || !st) return; closeAllPops();
+  if (b.dataset.setrow === 'rename') { const n = await ask('เปลี่ยนชื่อเซ็ต', '', st.name); if (n) { st.name = n; st.updated = Date.now(); saveSets(); renderSets(); } }
+  else if (confirm('ลบเซ็ต “' + st.name + '”?\n(เพลงในคลังไม่ถูกลบ)')) { sets = sets.filter(x => x !== st); if (setPlay && setPlay.id === st.id) setPlay = null; saveSets(); renderSets(); renderView(); }
+});
+
+/* add / order songs: left = every song (tap adds to the end, repeats allowed), right = the set, drag ≡ to reorder */
+let saList = null;
+function openSetAdd() {
+  const st = setById(drSet); if (!st) return;
+  saList = setSongs(st).slice(); $('#sa-title').textContent = st.name; $('#sa-q').value = '';
+  renderSetAdd(); openModal('m-setadd');
+}
+function renderSetAdd() {
+  const q = $('#sa-q').value.trim().toLowerCase();
+  const all = Object.entries(libCache).filter(([, v]) => v && v.song && (!q || ((v.song.title || '') + ' ' + (v.song.artist || '')).toLowerCase().includes(q)))
+    .sort((a, b) => (a[1].song.title || '').localeCompare(b[1].song.title || '', 'th'));
+  const row = (sg, extra) => `<div class="lt"><b>${esc(sg.title || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key].filter(Boolean).join(' · '))}</span></div>${extra}`;
+  $('#sa-all').innerHTML = all.map(([id, v]) => { const n = saList.filter(x => x === id).length; return `<div class="sa-row" data-sa-add="${id}">${row(v.song, n ? `<span class="sa-cnt">✓${n > 1 ? ' ×' + n : ''}</span>` : '')}</div>`; }).join('') || '<div class="lp-empty">ไม่พบเพลง</div>';
+  $('#sa-set').innerHTML = saList.map((id, i) => `<div class="sa-row" data-sa-i="${i}"><span class="sa-grip" data-sa-grip="${i}">${I('drag_indicator', '≡')}</span><span class="st-n">${i + 1}</span>${row(libCache[id].song, `<button class="mini ic" data-sa-del="${i}" data-tip="เอาออกจากเซ็ต">${I('close', '✕')}</button>`)}</div>`).join('') || '<div class="lp-empty">แตะเพลงทางซ้ายเพื่อเพิ่ม</div>';
+  $('#sa-cap').textContent = `ลำดับในเซ็ต · ${saList.length} เพลง`;
+}
+$('#sa-q').addEventListener('input', renderSetAdd);
+$('#sa-all').addEventListener('click', e => { const r = e.target.closest('[data-sa-add]'); if (!r) return; saList.push(r.dataset.saAdd); renderSetAdd(); const L = $('#sa-set'); L.scrollTop = L.scrollHeight; });
+$('#sa-set').addEventListener('click', e => { const d = e.target.closest('[data-sa-del]'); if (d) { saList.splice(+d.dataset.saDel, 1); renderSetAdd(); } });
+$('#sa-set').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-sa-grip]'); if (!g) return; e.preventDefault();
+  let from = +g.dataset.saGrip; const L = $('#sa-set');
+  L.querySelector(`[data-sa-i="${from}"]`).classList.add('drag');
+  const mv = ev => {
+    const rows = [...L.querySelectorAll('[data-sa-i]')];
+    let to = rows.findIndex(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; }); if (to < 0) to = rows.length - 1; else if (to > from) to--;
+    if (to !== from) { const [x] = saList.splice(from, 1); saList.splice(to, 0, x); from = to; renderSetAdd(); L.querySelector(`[data-sa-i="${from}"]`).classList.add('drag'); }
+    const b = L.getBoundingClientRect(); if (ev.clientY < b.top + 30) L.scrollTop -= 12; else if (ev.clientY > b.bottom - 30) L.scrollTop += 12;
+  };
+  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); renderSetAdd(); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+});
+$('#sa-ok').addEventListener('click', () => { const st = setById(drSet); if (st) { st.songs = saList.slice(); st.updated = Date.now(); saveSets(); } closeModal('m-setadd'); renderSets(); renderView(); });
+
+/* reading a set: the outer quarter of the screen (tap) or a sideways swipe moves to the previous / next song */
+function playSet(id, i) {
+  const st = setById(id), ids = st ? setSongs(st) : []; if (!ids.length) return;
+  i = Math.max(0, Math.min(ids.length - 1, i));
+  if (!openSong(ids[i])) return;
+  setPlay = { id, i }; closeDrawer(); go('view'); scrollToggle(false); $('#vw-scroll').scrollTop = 0;
+}
+function setStep(d) {
+  const st = setPlay && setById(setPlay.id); if (!st) return;
+  const n = setSongs(st).length, i = setPlay.i + d;
+  if (i < 0) return toast('เพลงแรกของเซ็ต'); if (i >= n) return toast('จบเซ็ตแล้ว');
+  playSet(st.id, i);
+}
+(() => {
+  const box = $('#vw-scroll'); let p0 = null;
+  box.addEventListener('pointerdown', e => { p0 = setPlay && e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; });
+  box.addEventListener('pointerup', e => {
+    if (!p0 || !setPlay) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y, dt = Date.now() - p0.t; p0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) return setStep(dx < 0 ? 1 : -1);   // swipe left = next
+    if (Math.abs(dx) + Math.abs(dy) > 10 || dt > 500 || e.target.closest('button,a,input,[data-tabtog]')) return;
+    const r = box.getBoundingClientRect(), q = (e.clientX - r.left) / r.width;
+    if (q > 0.75) setStep(1); else if (q < 0.25) setStep(-1);
+  });
+  box.addEventListener('pointercancel', () => { p0 = null; });
+})();
+Object.assign(ACTIONS, { 'set-new': newSet, 'set-back': () => { drSet = null; renderSets(); }, 'set-add': openSetAdd });
 $('#b-libmenu').addEventListener('click', e => openPop('p-libmenu', e.currentTarget, true));
 
 /* ---------- view page ---------- */
@@ -2699,7 +2810,11 @@ const A4_W = 794;   // 210 mm at 96 dpi
 function renderView() {
   if (page !== 'view') return;
   const n = ui.transpose, tk = song.key ? transposeKey(song.key, n) : '';
-  $('#vw-title').innerHTML = `<b>${esc(song.title || 'ไม่มีชื่อเพลง')}</b>${song.artist ? `<span>${esc(song.artist)}</span>` : ''}`;
+  const sp = setPlay && setById(setPlay.id), spIds = sp ? setSongs(sp) : [];
+  if (sp && spIds[setPlay.i] !== songId) { const k = spIds.indexOf(songId); if (k >= 0) setPlay.i = k; else setPlay = null; }   // opened another song some other way
+  const sub = setPlay ? `${sp.name} · ${setPlay.i + 1}/${spIds.length}` : song.artist;
+  $('#vw-title').innerHTML = `<b>${esc(song.title || 'ไม่มีชื่อเพลง')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`;
+  $('#vw-scroll').classList.toggle('setmode', !!setPlay);
   $('#vw-key').textContent = n ? `${tk || 'คีย์'} (${n > 0 ? '+' : ''}${n})` : (song.key ? 'Key ' + song.key : 'Key');
   $('#vw-key2').textContent = $('#vw-key').textContent;
   $('#vw-tpreset').disabled = !n;
@@ -2769,7 +2884,7 @@ function backupExport() {
   save();
   const songs = Object.entries(libCache).map(([id, v]) => ({ id, updated: v.updated, song: v.song }));
   const d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  download(new Blob([JSON.stringify({ app: 'FretFlow', v: 1, exported: d.toISOString(), songs }, noVC)], { type: 'application/json' }), `FretFlow-backup-${stamp}.json`);
+  download(new Blob([JSON.stringify({ app: 'FretFlow', v: 1, exported: d.toISOString(), songs, sets }, noVC)], { type: 'application/json' }), `FretFlow-backup-${stamp}.json`);
   toast(`ส่งออก ${songs.length} เพลงแล้ว`);
 }
 $('#backup-in').addEventListener('change', async e => {
@@ -2784,8 +2899,18 @@ $('#backup-in').addEventListener('change', async e => {
     libPut(id, { song: s2, updated: x.updated || Date.now() }); add++;
     if (id === songId) song = s2;
   }
-  renderLibPage(); renderView();
-  toast(`นำเข้า ${add} เพลง` + (skip ? ` · ข้าม ${skip} เพลง (ในเครื่องใหม่กว่าหรือเหมือนกัน)` : ''));
+  // sets from a backup: same id → the newer one wins
+  let sAdd = 0;
+  if (Array.isArray(o.sets)) for (const x of o.sets) {
+    if (!x || typeof x.id !== 'string' || !Array.isArray(x.songs)) continue;
+    const st = { id: x.id, name: String(x.name || 'เซ็ต').slice(0, 80), songs: x.songs.filter(i => typeof i === 'string'), updated: +x.updated || Date.now() };
+    const k = sets.findIndex(y => y.id === st.id);
+    if (k < 0) sets.push(st); else if ((sets[k].updated || 0) < st.updated) sets[k] = st; else continue;
+    sAdd++;
+  }
+  if (sAdd) saveSets();
+  renderLibPage(); renderSets(); renderView();
+  toast(`นำเข้า ${add} เพลง` + (sAdd ? ` · ${sAdd} เซ็ต` : '') + (skip ? ` · ข้าม ${skip} เพลง (ในเครื่องใหม่กว่าหรือเหมือนกัน)` : ''));
 });
 
 Object.assign(ACTIONS, {
@@ -2803,6 +2928,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 
 (async () => {
   await libBoot();
+  sets = (await idb.get('sets')) || [];
   const hadSong = load();
   if (!hadSong) songId = null;
   fsBoot().then(() => { restoreLink(); renderSaveInd(); });
