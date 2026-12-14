@@ -11,14 +11,33 @@
     s.onload = () => (root.alphaTab ? res(root.alphaTab) : rej(new Error('alphaTab ไม่พร้อม'))); s.onerror = () => { libP = null; rej(new Error('โหลดตัวอ่านไฟล์ไม่สำเร็จ')); };
     document.head.appendChild(s);
   }));
-  const DUR = { 1: 1, 2: 2, 4: 4, 8: 8, 16: 16, 32: 32, 64: 32, '-2': 1, '-4': 1 };
+  const DUR = { 1: 1, 2: 2, 4: 4, 8: 8, 16: 16, 32: 32, 64: 64, 128: 64, 256: 64, '-2': 1, '-4': 1 };
+  const DYN = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'];
+  const SLIDE_OUT = { 1: ['sl', true], 2: ['sl', 'l'], 3: ['slOut', 'u'], 4: ['slOut', 'd'], 5: ['slOut', 'd'], 6: ['slOut', 'u'] };
+  /** note effects alphaTab → FretFlow (shared by normal and grace notes) */
+  function noteFx(nt, x) {
+    if (nt.isHammerPullOrigin) x.hp = true;
+    const so = SLIDE_OUT[nt.slideOutType]; if (so) x[so[0]] = so[1];
+    if (nt.slideInType === 1) x.slIn = 'u'; else if (nt.slideInType === 2) x.slIn = 'd';
+    if (nt.bendType && BEND[nt.bendType]) { const mx = Math.max(0, ...(nt.bendPoints || []).map(p => p.value)); x.bend = { amt: Math.min(2, Math.max(0.5, Math.round(mx / 2) / 2 || 1)), type: BEND[nt.bendType] }; }
+    if (nt.vibrato > 0) x.vib = nt.vibrato === 2 ? 'w' : true;
+    if (nt.isGhost) x.ghost = true;
+    if (nt.isDead) x.dead = true;
+    if (nt.isTieDestination) x.tie = true;
+    if (nt.harmonicType > 0) x.harm = nt.harmonicType === 1 ? true : 'a';
+    if (nt.accentuated === 1 || nt.accentuated === 2) x.acc = nt.accentuated;
+    if (nt.isStaccato) x.stac = true;
+    if (nt.isTrill) x.trill = Math.max(0, nt.trillFret | 0);
+    return x;
+  }
   // alphaTab BendType: 2 Bend, 3 Release, 4 BendRelease, 6 Prebend, 7 PrebendBend, 8 PrebendRelease
   const BEND = { 1: 'b', 2: 'b', 3: 'br', 4: 'br', 5: 'b', 6: 'pb', 7: 'pb', 8: 'pbr' };
 
   /** convert bars [from..to] (1-based) of one staff into a FretFlow block */
   function toBlock(score, staff, from, to) {
     const n = staff.tuning.length, block = T.mkBlock(); block.bars = []; block.perLine = 4;
-    let prevTs = null;
+    let prevTs = null, tempo = score.tempo, prevDyn = 'f';
+    for (let i = 0; i < from - 1; i++) { const a = score.masterBars[i] && score.masterBars[i].tempoAutomations; if (a && a.length) tempo = a[a.length - 1].value; }
     for (let i = from - 1; i < to; i++) {
       const bar = staff.bars[i], mb = score.masterBars[i]; if (!bar) break;
       const ts = [mb.timeSignatureNumerator, mb.timeSignatureDenominator];
@@ -26,28 +45,49 @@
       if (mb.isRepeatStart) out.rs = true;
       if (mb.repeatCount > 0) out.re = Math.max(2, mb.repeatCount);
       if (mb.alternateEndings) { const alt = []; for (let k = 0; k < 8; k++) if (mb.alternateEndings & (1 << k)) alt.push(k + 1); out.alt = alt; }
+      const ta = mb.tempoAutomations && mb.tempoAutomations[0], bpm = Math.round(ta ? ta.value : tempo);
+      if (bpm > 0 && (i === from - 1 || (ta && Math.round(ta.value) !== Math.round(tempo)))) out.tempo = bpm;
+      if (ta) tempo = mb.tempoAutomations[mb.tempoAutomations.length - 1].value;
+      if (mb.section) { const m = String(mb.section.text || mb.section.marker || '').trim(); if (m) out.mark = m.slice(0, 40); }
+      if (mb.isDoubleBar) out.dbl = true;
+      if (i === from - 1 && i === 0 && mb.isAnacrusis) out.pickup = true;
       const voice = bar.voices[0];
+      let graces = [];   // grace notes wait for the beat they lead into
       for (const b of (voice ? voice.beats : [])) {
+        if (b.graceType) { if (!b.isRest) graces.push(...b.notes); continue; }
         const bt = T.mkBeat(DUR[b.duration] || 8);
-        if (b.dots) bt.dot = 1;
-        if (b.tupletNumerator === 3) bt.tup = 3;
+        if (b.dots) bt.dot = Math.min(2, b.dots);
+        if (T.TUP[b.tupletNumerator]) bt.tup = b.tupletNumerator;
         if (!b.isRest) for (const nt of b.notes) {
           if (nt.string < 1 || nt.string > n) continue;
-          const x = { s: n + 1 - nt.string, f: Math.max(0, nt.fret | 0) };
-          if (nt.isHammerPullOrigin) x.hp = true;
-          if (nt.slideOutType > 0) x.sl = true;
-          if (nt.slideInType === 1) x.slIn = 'u'; else if (nt.slideInType === 2) x.slIn = 'd';
-          if (nt.bendType && BEND[nt.bendType]) { const mx = Math.max(0, ...(nt.bendPoints || []).map(p => p.value)); x.bend = { amt: Math.min(2, Math.max(0.5, Math.round(mx / 2) / 2 || 1)), type: BEND[nt.bendType] }; }
-          if (nt.vibrato > 0) x.vib = true;
-          if (nt.isGhost) x.ghost = true;
-          if (nt.isDead) x.dead = true;
-          if (nt.isTieDestination) x.tie = true;
-          if (nt.harmonicType > 0) x.harm = true;
+          const x = noteFx(nt, { s: n + 1 - nt.string, f: Math.max(0, nt.fret | 0) });
           if (nt.isPalmMute) bt.pm = true;
           if (nt.isLetRing) bt.ring = true;
           if (x.s >= 1 && x.s <= 6 && !bt.notes.some(o => o.s === x.s)) bt.notes.push(x);
         }
         if (b.tap) bt.notes.forEach(x => { x.tap = true; });
+        for (const g of graces) {
+          const tgt = bt.notes.find(x => x.s === n + 1 - g.string) || bt.notes[0]; if (!tgt || tgt.grace) continue;
+          tgt.grace = { f: Math.max(0, g.fret | 0) };
+          if (g.slideOutType > 0) tgt.grace.l = 's'; else if (g.isHammerPullOrigin) tgt.grace.l = 'h';
+        }
+        graces = [];
+        const fm = mb.getFermata && mb.getFermata(b); if (fm) bt.ferm = true;
+        if (b.pickStroke === 1) bt.stroke = 'u'; else if (b.pickStroke === 2) bt.stroke = 'd';
+        if (b.brushType === 1 || b.brushType === 3) bt.brush = 'u'; else if (b.brushType === 2 || b.brushType === 4) bt.brush = 'd';
+        if (b.rasgueado) bt.rasg = true;
+        if (b.fade === 1) bt.fade = true;
+        if (b.slap) bt.sp = 's'; else if (b.pop) bt.sp = 'p';
+        const tr = b.tremoloSpeed; if (tr) bt.trem = tr >= 32 ? 32 : tr >= 16 ? 16 : 8;
+        if (b.whammyBarType) {   // points in quarter tones → tones, like bends
+          const pts = (b.whammyBarPoints || []).map(p => p.value), ext = pts.reduce((a, v) => (Math.abs(v) > Math.abs(a) ? v : a), 0);
+          const amt = Math.round(ext / 2) / 2; if (amt) bt.wb = { amt, ...(b.whammyBarType === 3 ? { dip: true } : {}) };
+        }
+        const dy = DYN[b.dynamics]; if (dy && dy !== prevDyn && bt.notes.length) { bt.dyn = dy; prevDyn = dy; }
+        if (b.crescendo === 1) bt.hair = 'cr'; else if (b.crescendo === 2) bt.hair = 'dim';
+        if (b.text) bt.text = String(b.text).slice(0, 60);
+        const ch = b.chord;
+        if (ch && ch.name) { bt.chord = { name: String(ch.name).slice(0, 16) }; if (ch.showDiagram !== false && ch.strings && ch.strings.length === 6) bt.chord.frets = ch.strings.map(f => (f >= 0 ? f : -1)); }
         bt.notes.sort((a, c) => a.s - c.s);
         out.beats.push(bt);
       }

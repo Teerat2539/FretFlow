@@ -7,13 +7,13 @@
   let st = null;            // { block, cur:{i, s}, anchor, selMode, undo:[], redo:[], opts, digit:{t, i, s} }
   let clip = null;          // { bars:[bar] } or { beats:[beat] } — kept while the page is open, so it works across blocks
 
-  const DURS = [1, 2, 4, 8, 16, 32], LINE_W = 34;   // room for the + / − pair at the end of each line
-  const DUR_NAME = { 1: 'ตัวกลม', 2: 'ตัวขาว', 4: 'ตัวดำ', 8: 'เขบ็ต 1 ชั้น', 16: 'เขบ็ต 2 ชั้น', 32: 'เขบ็ต 3 ชั้น' };
+  const DURS = [1, 2, 4, 8, 16, 32, 64], LINE_W = 34;   // room for the + / − pair at the end of each line
+  const DUR_NAME = { 1: 'ตัวกลม', 2: 'ตัวขาว', 4: 'ตัวดำ', 8: 'เขบ็ต 1 ชั้น', 16: 'เขบ็ต 2 ชั้น', 32: 'เขบ็ต 3 ชั้น', 64: 'เขบ็ต 4 ชั้น' };
   function noteIcon(d) {
     const head = d <= 2 ? '<ellipse cx="7" cy="17" rx="4.2" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.6" transform="rotate(-20 7 17)"/>' : '<ellipse cx="7" cy="17" rx="4.2" ry="3.2" fill="currentColor" transform="rotate(-20 7 17)"/>';
     const stem = d >= 2 ? '<line x1="10.8" y1="16" x2="10.8" y2="3" stroke="currentColor" stroke-width="1.5"/>' : '';
-    let flags = ''; const nf = d >= 32 ? 3 : d >= 16 ? 2 : d >= 8 ? 1 : 0;
-    for (let k = 0; k < nf; k++) flags += `<path d="M10.8 ${3 + k * 4} q 4 2 4.5 6" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+    let flags = ''; const nf = d >= 64 ? 4 : d >= 32 ? 3 : d >= 16 ? 2 : d >= 8 ? 1 : 0, gap = nf > 3 ? 3.2 : 4;
+    for (let k = 0; k < nf; k++) flags += `<path d="M10.8 ${3 + k * gap} q 4 2 4.5 6" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
     return `<svg width="20" height="22" viewBox="0 0 20 22">${head}${stem}${flags}</svg>`;
   }
   const KEYS_HELP = `<b>คีย์ลัด</b><div class="te-kgrid">
@@ -29,9 +29,183 @@
     <span>+ −</span>โน้ตสั้นลง / ยาวขึ้น <span>. / R</span>ประจุด · 3 พยางค์ · ตัวหยุด
     <span>H S B V</span>H/P · slide · bend · vibrato <span>O Y T L</span>ghost · ฮาร์โมนิก · tap · tie
     <span>P I</span>P.M. · let ring <span>[ ]</span>Repeat Open / Close
+    <span>G E Q W</span>grace note · trill · ดีดรัว · whammy <span>A ⇧A K F</span>accent · heavy accent · staccato · fermata
+    <span>D U</span>ดีดลง / ดีดขึ้น <span>⇧S ⇧V ⇧Y</span>legato slide · vibrato กว้าง · A.H.
     <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ <span>Enter</span>เสร็จ</div>`;
   const BENDS = [['b', 'ดันสาย'], ['br', 'ดันแล้วปล่อย'], ['pb', 'พรีเบนด์'], ['pbr', 'พรีเบนด์แล้วปล่อย']];
   const AMTS = [[0.5, '½'], [1, 'full'], [1.5, '1½'], [2, '2']];
+
+  /* ---------- palette icons (own drawings, 24×24) ---------- */
+  const FL = 'fill="currentColor" stroke="none"';
+  const sv = inner => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+  const t8 = (x, y, t = '12', fs = 8) => `<text x="${x}" y="${y}" font-size="${fs}" font-weight="700" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" ${FL}>${t}</text>`;
+  const tx = (t, cls = '') => `<span class="tx ${cls}">${t}</span>`;
+  const head = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="3.4" ry="2.5" ${FL} transform="rotate(-20 ${x} ${y})"/>`;
+  const trash = lab => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${t8(12, 6.5, lab, 6.2)}<path d="M5 10h14M10 10V8.5h4V10M7 10l.8 11h8.4l.8-11"/></svg>`;
+  const STAFF = '<path d="M2 5h12M2 9h12M2 15h12M2 19h12" stroke-width="1.3"/>';
+  const IC = {
+    dot: sv(head(8, 18) + '<path d="M11 17V4"/><circle cx="15.5" cy="17" r="1.7" ' + FL + '/>'),
+    ddot: sv(head(7, 18) + '<path d="M10 17V4"/><circle cx="14" cy="17" r="1.7" ' + FL + '/><circle cx="19" cy="17" r="1.7" ' + FL + '/>'),
+    rest: sv('<path d="M10 3l4.5 5-3.5 4 4.5 5c-5-1.8-6 1-3 4"/>'),
+    tup: sv('<path d="M3 10V7h5M16 7h5v3"/>' + t8(12, 11, '3', 9)),
+    tie: sv('<path d="M3 9c4 8 14 8 18 0"/>'),
+    ferm: sv('<path d="M3 17c2-12 16-12 18 0"/><circle cx="12" cy="15" r="1.8" ' + FL + '/>'),
+    cr: sv('<path d="M21 7L3 12l18 5"/>'), dim: sv('<path d="M3 7l18 5-18 5"/>'),
+    ghost: tx('(12)'),
+    acc: sv('<path d="M6 7l12 5-12 5"/>'), heavy: sv('<path d="M6 19l6-14 6 14"/>'),
+    stac: sv('<circle cx="12" cy="6" r="2.2" ' + FL + '/>' + t8(12, 20)),
+    ring: tx('let<br>ring', 'it two'), pm: tx('P.M.'), dead: tx('-X-'),
+    harmN: sv('<path d="M12 4l8 8-8 8-8-8z"/>'), harmA: sv('<path d="M12 4l8 8-8 8-8-8z" fill="currentColor"/>'),
+    hp: sv('<path d="M6 10c3-6 9-6 12 0"/>' + t8(6, 20) + t8(18, 20)),
+    slL: sv('<path d="M5 9c3-5 11-5 14 0"/><path d="M9.5 19l5-4"/>' + t8(5, 20) + t8(19, 17)),
+    slS: sv('<path d="M9.5 19l5-4"/>' + t8(5, 20) + t8(19, 17)),
+    slInU: sv('<path d="M3 19l6-6"/>' + t8(16, 16)), slInD: sv('<path d="M3 11l6 6"/>' + t8(16, 16)),
+    slOutD: sv(t8(8, 16) + '<path d="M15 11l6 6"/>'), slOutU: sv(t8(8, 16) + '<path d="M15 17l6-6"/>'),
+    bend: sv('<path d="M5 20c7 0 9-3 9-14"/><path d="M10.5 9.5L14 5.5l3.5 4"/>'),
+    wb: sv('<path d="M2 8h6l4 9 4-9h6"/>'),
+    brushD: sv('<path d="M12 21V4M8 8l4-4 4 4"/>'), brushU: sv('<path d="M12 3v17M8 16l4 4 4-4"/>'),
+    rasg: tx('rasg.', 'it'),
+    strokeD: sv('<path d="M6 19V7h12v12" stroke-width="2.8"/>'), strokeU: sv('<path d="M6 5l6 15 6-15" stroke-width="2.4"/>'),
+    trill: tx('tr', 'it serif big'), tap: tx('TAP'), slap: tx('S'), pop: tx('P'),
+    grace: sv(head(9, 18) + '<path d="M11.5 17.5V5c2 1 4 2 4 5"/><path d="M7 13l9-5"/>'),
+    trem: sv('<path d="M12 3v18"/><path d="M7 10l10-3M7 14l10-3M7 18l10-3" stroke-width="2.2"/>'),
+    vib: sv('<path d="M2 12q2.5-4 5 0t5 0t5 0t5 0"/>'), vibW: sv('<path d="M2 12q3.3-7 6.7 0t6.6 0t6.7 0" stroke-width="2.6"/>'),
+    fade: sv('<path d="M3 19c8 0 12-4 18-14"/><path d="M3 19h18"/>'),
+    rs: sv('<path d="M5 4v16" stroke-width="3.2"/><path d="M10 4v16"/><circle cx="15" cy="9" r="1.7" ' + FL + '/><circle cx="15" cy="15" r="1.7" ' + FL + '/>'),
+    re: sv('<path d="M19 4v16" stroke-width="3.2"/><path d="M14 4v16"/><circle cx="9" cy="9" r="1.7" ' + FL + '/><circle cx="9" cy="15" r="1.7" ' + FL + '/>'),
+    alt: sv('<path d="M4 21V5h16"/>' + t8(11, 17, '1', 10)),
+    tempo: sv(head(6, 17) + '<path d="M8.6 16.5V5"/>' + t8(17, 16, '80', 9)),
+    pickup: tx('pickup<br>bar', 'two sm'), dbl: sv('<path d="M9 4v16M15 4v16"/>'), mark: tx('sect.'), text: tx('TXT'),
+    chord: sv('<path d="M5 4h14M5 4v16M9.7 4v16M14.3 4v16M19 4v16M5 9.3h14M5 14.6h14M5 20h14" stroke-width="1.2"/><circle cx="9.7" cy="11.9" r="1.9" ' + FL + '/><circle cx="14.3" cy="17.3" r="1.9" ' + FL + '/>'),
+    ins: sv('<path d="M2 12h6M5 9v6"/>' + head(14, 18) + '<path d="M16.6 17.5V5"/>'),
+    addbar: sv('<path d="M2 12h6M5 9v6"/><path d="M11 6h10M11 10h10M11 14h10M11 18h10M11 6v12M21 6v12" stroke-width="1.2"/>'),
+    split: sv('<path d="M12 4v16"/><path d="M9 12H3m2.5-2.5L3 12l2.5 2.5M15 12h6m-2.5-2.5L21 12l-2.5 2.5"/>'),
+    merge: sv('<path d="M12 4v16" stroke-dasharray="2 2.5"/><path d="M3 12h6m-2.5-2.5L9 12l-2.5 2.5M21 12h-6m2.5-2.5L15 12l2.5 2.5"/>'),
+    strUp: sv('<path d="M3 4h18M3 20h18" stroke-width="1.3"/><path d="M12 17V8m-3.5 3.5L12 8l3.5 3.5"/>'),
+    strDn: sv('<path d="M3 4h18M3 20h18" stroke-width="1.3"/><path d="M12 7v9m-3.5-3.5L12 16l3.5-3.5"/>'),
+    semUp: sv(t8(8, 16) + '<path d="M19 19V7m-3.2 3.2L19 7l3.2 3.2"/>'), semDn: sv(t8(8, 16) + '<path d="M19 5v12m-3.2-3.2L19 17l3.2-3.2"/>'),
+    octUp: sv(t8(8, 19) + t8(8, 9, '8va', 6.5) + '<path d="M19 19V7m-3.2 3.2L19 7l3.2 3.2"/>'), octDn: sv(t8(8, 13) + t8(8, 22, '8vb', 6.5) + '<path d="M19 5v12m-3.2-3.2L19 17l3.2-3.2"/>'),
+    harm: sv(STAFF + '<path d="M19 9v8M15 13h8"/>'),
+    harmTo: sv(STAFF + '<path d="M19 5v12m-3.2-3.2L19 17l3.2-3.2"/>'), harmFrom: sv(STAFF + '<path d="M19 19V7m-3.2 3.2L19 7l3.2 3.2"/>'),
+    harmdel: sv(STAFF + '<path d="M16 9l6 6M22 9l-6 6"/>'),
+    cut: sv('<circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16L19 4M16 16L5 4"/>'),
+    copy: sv('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
+    paste: sv('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6"/>'),
+    selmode: sv('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke-dasharray="3 2.5"/><path d="M9 9v6M15 9v6M9 12h6"/>'),
+    selall: sv('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke-dasharray="3 2.5"/><rect x="7" y="9" width="10" height="6" rx="1" ' + FL + '/>'),
+    phrase: sv('<path d="M4 10V5h16v5"/><path d="M6 15h12M6 19h12" stroke-width="1.3"/>'),
+    unphrase: sv('<path d="M4 10V5h16v5"/><path d="M9 13l6 6M15 13l-6 6"/>'),
+    delnote: trash('NOTE'), delbeat: trash('BEAT'), delbar: trash('BAR')
+  };
+  /** b(attrs, icon, name, key?, desc?) → one palette button; tips read "name|desc|key" (app.js shows the key as a badge) */
+  const b = (a, icon, name, key = '', desc = '') => `<button class="bb" ${a} data-tip="${name}|${desc}|${key}">${icon}</button>`;
+  const more = (sub, name) => `<button class="bb more" data-sub="${sub}" data-tip="${name}|ตัวเลือกเพิ่ม|">⋮</button>`;
+  const split = (main, sub, name) => `<span class="split">${main}${more(sub, name)}</span>`;
+  const PAL_HTML = `
+        <div class="te-g">
+          <div class="te-row" id="te-durs"></div>
+          <div class="te-row">
+            ${b('data-te="rest"', IC.rest, 'ตัวหยุด', 'R', 'ลบทุกโน้ตในบีท')}
+            ${split(b('data-te="tup"', IC.tup, 'กลุ่มโน้ตพิเศษ (Tuplet)', '/', '3 · 5 · 6 · 7 · 9 … พยางค์'), 'tup', 'เลือกจำนวนพยางค์')}
+            ${b('data-nt="tie"', IC.tie, 'โยงเสียง (Tie)', 'L', 'ต่อเสียงจากโน้ตก่อนหน้า')}
+            ${b('data-bt="ferm"', IC.ferm, 'Fermata (ค้างเสียง)', 'F')}
+            ${split(b('data-te="dyn"', '<span class="tx it serif big" id="te-dynlab">mf</span>', 'ความดัง (Dynamics)', '', 'ppp … fff'), 'dyn', 'เลือกระดับความดัง')}
+            ${b('data-bt="hair=cr"', IC.cr, 'ค่อยๆ ดังขึ้น (cresc.)')}
+            ${b('data-bt="hair=dim"', IC.dim, 'ค่อยๆ เบาลง (dim.)')}
+          </div>
+        </div>
+        <div class="te-g">
+          <div class="te-row">
+            ${b('data-nt="ghost"', IC.ghost, 'โกสโน้ต', 'O')}
+            ${b('data-nt="acc=1"', IC.acc, 'Accent (เน้นเสียง)', 'A')}
+            ${b('data-nt="acc=2"', IC.heavy, 'Heavy accent (เน้นหนัก)', '⇧A')}
+            ${b('data-nt="stac"', IC.stac, 'Staccato (สั้น ขาด)', 'K')}
+            ${b('data-bt="ring"', IC.ring, 'Let ring', 'I')}
+            ${b('data-bt="pm"', IC.pm, 'ปาล์มมิวต์', 'P')}
+            ${b('data-te="dead"', IC.dead, 'โน้ตบอด', 'X')}
+            ${b('data-nt="harm"', IC.harmN, 'ฮาร์โมนิกธรรมชาติ', 'Y')}
+            ${b('data-nt="harm=a"', IC.harmA, 'ฮาร์โมนิก Artificial (A.H.)', '⇧Y')}
+          </div>
+          <div class="te-row">
+            ${b('data-nt="hp"', IC.hp, 'แฮมเมอร์ออน / พูลออฟ', 'H', 'ไปโน้ตถัดไปบนสายเดียวกัน')}
+            ${b('data-nt="sl=l"', IC.slL, 'Legato slide', '⇧S', 'สไลด์ไปโน้ตถัดไป ไม่ดีดซ้ำ')}
+            ${b('data-nt="sl"', IC.slS, 'Shift slide', 'S', 'สไลด์ไปโน้ตถัดไป แล้วดีดโน้ตนั้น')}
+            ${b('data-nt="slIn=u"', IC.slInU, 'สไลด์เข้าจากด้านล่าง')}
+            ${b('data-nt="slIn=d"', IC.slInD, 'สไลด์เข้าจากด้านบน')}
+            ${b('data-nt="slOut=d"', IC.slOutD, 'สไลด์ออกลง')}
+            ${b('data-nt="slOut=u"', IC.slOutU, 'สไลด์ออกขึ้น')}
+          </div>
+          <div class="te-row">
+            ${b('data-te="bend"', IC.bend, 'ดันสาย (Bend)', 'B')}
+            ${split(b('data-te="wb"', IC.wb, 'Whammy bar', 'W'), 'wb', 'เลือกระยะ / แบบ whammy')}
+            ${b('data-bt="brush=d"', IC.brushD, 'กวาดคอร์ดลง', '', 'ลูกศรชี้ไปทางสายที่ดีดทีหลัง')}
+            ${b('data-bt="brush=u"', IC.brushU, 'กวาดคอร์ดขึ้น')}
+            ${b('data-bt="rasg"', IC.rasg, 'Rasgueado')}
+            ${b('data-bt="stroke=d"', IC.strokeD, 'ดีดลง', 'D')}
+            ${b('data-bt="stroke=u"', IC.strokeU, 'ดีดขึ้น', 'U')}
+            ${b('data-te="trill"', IC.trill, 'Trill (รัวสลับ 2 เฟรต)', 'E')}
+          </div>
+          <div class="te-row">
+            ${b('data-nt="tap"', IC.tap, 'แท็ป', 'T')}
+            ${b('data-bt="sp=s"', IC.slap, 'Slap')}
+            ${b('data-bt="sp=p"', IC.pop, 'Pop')}
+            ${b('data-te="grace"', IC.grace, 'Grace note (โน้ตประดับ)', 'G', 'เล่นก่อนจังหวะ')}
+            ${split(b('data-te="trem"', IC.trem, 'Tremolo picking (ดีดรัว)', 'Q'), 'trem', 'เลือกความเร็วการรัว')}
+            ${b('data-nt="vib"', IC.vib, 'สั่นสาย (Vibrato)', 'V')}
+            ${b('data-nt="vib=w"', IC.vibW, 'สั่นสายกว้าง (Wide vibrato)', '⇧V')}
+            ${b('data-bt="fade"', IC.fade, 'Fade in (ค่อยๆ เปิดเสียง)')}
+          </div>
+        </div>
+        <div class="te-g">
+          <div class="te-row">
+            ${b('data-te="rs"', IC.rs, 'Repeat Open', '[')}
+            ${b('data-te="re"', IC.re, 'Repeat Close', ']', 'ใส่จำนวนรอบที่เล่น')}
+            ${b('data-te="alt"', IC.alt, 'ตอนจบ (Alternate ending)', '', 'ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)')}
+            ${b('data-te="tempo"', IC.tempo, 'Tempo (BPM)', '', 'ตั้งที่ห้องนี้')}
+            ${b('data-te="ts"', '<span class="tx two" id="te-tslab">4<br>4</span>', 'อัตราจังหวะของห้องนี้')}
+            ${b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง')}
+            ${b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้')}
+            ${b('data-te="mark"', IC.mark, 'ป้ายท่อน (Section)', '', 'ที่ต้นห้องนี้')}
+            ${b('data-te="text"', IC.text, 'ข้อความบนแทป')}
+            ${b('data-te="chord"', IC.chord, 'คอร์ด / ไดอะแกรมคอร์ด', '', 'ชื่อคอร์ด และตำแหน่งนิ้ว (ไม่บังคับ)')}
+          </div>
+        </div>
+        <div class="te-g">
+          <div class="te-row">
+            ${b('data-te="ins"', IC.ins, 'เพิ่มบีทหลังเคอร์เซอร์', '⌃+')}
+            ${b('data-te="addbar"', IC.addbar, 'เพิ่มห้องว่างหลังห้องนี้', '⌘+')}
+            ${b('data-te="split"', IC.split, 'ขึ้นห้องใหม่หลังบีทนี้')}
+            ${b('data-te="merge"', IC.merge, 'รวมกับห้องถัดไป')}
+            <span class="bsep"></span>
+            ${b('data-te="strup"', IC.strUp, 'ย้ายโน้ตไปสายบน เสียงเดิม', '⌥↑')}
+            ${b('data-te="strdn"', IC.strDn, 'ย้ายโน้ตไปสายล่าง เสียงเดิม', '⌥↓')}
+            ${b('data-te="semup"', IC.semUp, 'ขึ้นครึ่งเสียง', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
+            ${b('data-te="semdn"', IC.semDn, 'ลงครึ่งเสียง', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
+            ${b('data-te="octup"', IC.octUp, 'ขึ้น 1 อ็อกเทฟ', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
+            ${b('data-te="octdn"', IC.octDn, 'ลง 1 อ็อกเทฟ', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
+          </div>
+          <div class="te-row">
+            ${b('data-te="harm"', IC.harm, 'เพิ่มไลน์ประสาน', '', 'บรรทัดที่ 2 เล่นพร้อมกัน ตัวเลขสีแดง')}
+            ${b('data-te="harmcopy"', IC.harmTo, 'คัดลอกไปไลน์ประสาน', '', 'เริ่มจากโน้ตของอีกไลน์ แล้วค่อยแก้')}
+            ${b('data-te="harmdel"', IC.harmdel, 'ลบไลน์ประสานทั้งหมด')}
+          </div>
+        </div>
+        <div class="te-g">
+          <div class="te-row">
+            ${b('data-te="cut"', IC.cut, 'ตัด', '⌘X')}
+            ${b('data-te="copy"', IC.copy, 'คัดลอก', '⌘C')}
+            ${b('data-te="paste"', IC.paste, 'วางแทรกหลังเคอร์เซอร์', '⌘V')}
+            ${b('data-te="selmode"', IC.selmode, 'คลุมช่วง', '⇧← →', 'เริ่มคลุมที่บีทนี้ แล้วเลื่อน/แตะบีทสุดท้าย')}
+            ${b('data-te="selall"', IC.selall, 'คลุมทั้งบล็อก', '⌘A')}
+            ${b('data-te="phrase"', IC.phrase, 'กำหนดช่วงที่คลุมเป็น 1 วลี', '', 'ใช้คำนวณย้ายสายตอน Transpose')}
+            ${b('data-te="unphrase"', IC.unphrase, 'ยกเลิกวลีที่เคอร์เซอร์อยู่')}
+            <span class="bsep"></span>
+            ${b('data-te="delnote"', IC.delnote, 'ลบโน้ต', '⌫', 'คลุมไว้ = ลบโน้ตทั้งหมดในบีทที่คลุม')}
+            ${b('data-te="delbeat"', IC.delbeat, 'ลบบีท (หรือบีทที่คลุมไว้)', '⌘−')}
+            ${b('data-te="delbar"', IC.delbar, 'ลบห้องนี้ (หรือห้องที่คลุมไว้)', '⌃−')}
+          </div>
+        </div>
+        <div class="te-row te-sub hide" id="te-sub"></div>`;
 
   function build() {
     if ($('#te')) return;
@@ -59,50 +233,7 @@
           <button class="bb ic" data-te="up"><span class="ms" data-fb="▲">expand_less</span></button><button class="bb ic" data-te="down"><span class="ms" data-fb="▼">expand_more</span></button>
           <button class="bb ic" data-te="pal"><span class="ms" data-fb="⋯">more_horiz</span></button></div>
       </div>
-      <div class="te-pal" id="te-pal" hidden>
-        <div class="te-g"><div class="te-row" id="te-durs"></div></div>
-        <div class="te-g"><div class="te-row" id="te-tech">
-          <button class="bb" data-tech="hp" data-tip="แฮมเมอร์ออน / พูลออฟ|H">H/P</button>
-          <button class="bb" data-tech="sl" data-tip="สไลด์ไปโน้ตถัดไป|S">sl.</button>
-          <button class="bb" data-tech="slIn" data-tip="สไลด์เข้าจากด้านล่าง">/n</button>
-          <button class="bb" data-te="bend" data-tip="ดันสาย|B">Bend</button>
-          <button class="bb" data-tech="vib" data-tip="สั่นสาย|V">~</button>
-          <button class="bb" data-tech="ghost" data-tip="โกสโน้ต|O">( )</button>
-          <button class="bb" data-te="dead" data-tip="โน้ตบอด|X">x</button>
-          <button class="bb" data-tech="harm" data-tip="ฮาร์โมนิก|Y">&lt;&gt;</button>
-          <button class="bb" data-tech="tap" data-tip="แท็ป|T">T</button>
-          <button class="bb" data-tech="tie" data-tip="โยงเสียงจากโน้ตก่อนหน้า (Tie)|L">Tie</button>
-          <button class="bb" data-btech="pm" data-tip="ปาล์มมิวต์|P">P.M.</button>
-          <button class="bb" data-btech="ring" data-tip="Let ring|I">let ring</button>
-        </div><div class="te-row hide" id="te-bend"></div></div>
-        <div class="te-g"><div class="te-row">
-          <button class="bb" data-te="ins" data-tip="เพิ่มบีทหลังเคอร์เซอร์|⌃+">＋บีท</button>
-          <button class="bb" data-te="delbeat" data-tip="ลบบีท (หรือบีทที่คลุมไว้)|⌘−">−บีท</button>
-          <button class="bb" data-te="addbar" data-tip="เพิ่มห้องว่างหลังห้องนี้|⌘+ หรือ ⌘Enter">＋ห้อง</button>
-          <button class="bb" data-te="delbar" data-tip="ลบห้องนี้ (หรือห้องที่คลุมไว้)|⌃− หรือ ⌘⌫">−ห้อง</button>
-          <button class="bb" data-te="split" data-tip="ขึ้นห้องใหม่หลังบีทนี้">| ห้องใหม่</button>
-          <button class="bb" data-te="merge" data-tip="รวมกับห้องถัดไป">รวมห้อง</button>
-          <button class="bb" data-te="ts" data-tip="อัตราจังหวะของห้องนี้">4/4</button>
-          <button class="bb" data-te="rs" data-tip="Repeat Open|[">|:</button>
-          <button class="bb" data-te="re" data-tip="Repeat Close|]">:|</button>
-          <button class="bb" data-te="alt" data-tip="Alternate ending|ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)">ตอนจบ</button>
-        </div></div>
-        <div class="te-g"><div class="te-row">
-          <button class="bb" data-te="copy" data-tip="คัดลอก|⌘C">คัดลอก</button>
-          <button class="bb" data-te="cut" data-tip="ตัด|⌘X">ตัด</button>
-          <button class="bb" data-te="paste" data-tip="วางแทรกหลังเคอร์เซอร์|⌘V">วาง</button>
-          <button class="bb" data-te="clear" data-tip="ลบโน้ตทั้งหมดในบีทที่คลุม|⌫">ลบโน้ต</button>
-          <button class="bb" data-te="selmode" data-tip="คลุมช่วง|เริ่มคลุมที่บีทนี้ แล้วเลื่อน/แตะบีทสุดท้าย">คลุมช่วง</button>
-          <button class="bb" data-te="selall" data-tip="คลุมทั้งบล็อก|⌘A">คลุมทั้งหมด</button>
-          <span class="bsep"></span>
-          <button class="bb" data-te="phrase" data-tip="กำหนดช่วงที่คลุมเป็น 1 วลี|ใช้คำนวณย้ายสายตอน Transpose">กำหนดเป็นวลี</button>
-          <button class="bb" data-te="unphrase" data-tip="ยกเลิกวลีที่เคอร์เซอร์อยู่">ลบวลี</button>
-        </div></div>
-        <div class="te-g"><div class="te-row">
-          <button class="bb" data-te="harm" data-tip="เพิ่มไลน์ประสาน|บรรทัดที่ 2 เล่นพร้อมกัน ตัวเลขสีแดง">＋ไลน์ประสาน</button>
-          <button class="bb" data-te="harmcopy" data-tip="เริ่มจากโน้ตของไลน์หลัก แล้วค่อยแก้">คัดลอกจากไลน์หลัก</button>
-          <button class="bb warn" data-te="harmdel" data-tip="ลบไลน์ประสานทั้งหมด">ลบไลน์ประสาน</button>
-        </div></div>
+      <div class="te-pal" id="te-pal" hidden>${PAL_HTML}
       </div>`;
     document.body.appendChild(d);
     d.addEventListener('click', onClick);
@@ -171,26 +302,27 @@
     host.innerHTML = `<div class="tabsheet" style="width:${L.width + LINE_W}px">${V.toSVG(L)}` + L.systems.map((sy, li) => `<span class="tabline" style="left:${Math.round(sy.x1 + 6)}px;top:${Math.round((sy.stT + sy.stB) / 2)}px"><button data-teline="${li}:1" data-tip="เพิ่มห้องในบรรทัดนี้"${li === last ? ' disabled' : ''}>+</button><button data-teline="${li}:-1" data-tip="ลดห้องในบรรทัดนี้"${sy.n <= 1 ? ' disabled' : ''}>−</button></span>`).join('') + '</div>';
     // control states
     const b = cb.beat, n = noteAt();
-    $('#te-durs').innerHTML = DURS.map(d => `<button class="bb${b.dur === d ? ' on' : ''}" data-dur="${d}" data-tip="${DUR_NAME[d]}|+ สั้นลง · − ยาวขึ้น">${noteIcon(d)}</button>`).join('') +
-      `<button class="bb${b.dot ? ' on' : ''}" data-te="dot" data-tip="โน้ตประจุด|.">•</button><button class="bb${b.tup === 3 ? ' on' : ''}" data-te="tup" data-tip="สามพยางค์ (Triplet)|/">3</button>` +
-      `<button class="bb${!b.notes.length ? ' on' : ''}" data-te="rest" data-tip="ตัวหยุด (ลบทุกโน้ตในบีทนี้)|R">ตัวหยุด</button>`;
-    document.querySelectorAll('#te-tech [data-tech]').forEach(x => x.classList.toggle('on', !!(n && n[x.dataset.tech])));
-    document.querySelectorAll('#te-tech [data-btech]').forEach(x => x.classList.toggle('on', !!b[x.dataset.btech]));
-    $('[data-te="bend"]').classList.toggle('on', !!(n && n.bend));
+    $('#te-durs').innerHTML = DURS.slice().reverse().map(d => `<button class="bb${b.dur === d ? ' on' : ''}" data-dur="${d}" data-tip="${DUR_NAME[d]}|+ สั้นลง · − ยาวขึ้น|">${noteIcon(d)}</button>`).join('') +
+      `<button class="bb${b.dot === 1 ? ' on' : ''}" data-te="dot" data-tip="โน้ตประจุด||.">${IC.dot}</button><button class="bb${b.dot === 2 ? ' on' : ''}" data-te="ddot" data-tip="โน้ตประจุดคู่||">${IC.ddot}</button>`;
+    const on = (sel, v) => { const x = $('#te-pal ' + sel); if (x) x.classList.toggle('on', !!v); };
+    document.querySelectorAll('#te-pal [data-nt]').forEach(x => { const [k, v] = tv(x.dataset.nt); x.classList.toggle('on', !!n && n[k] === v); });
+    document.querySelectorAll('#te-pal [data-bt]').forEach(x => { const [k, v] = tv(x.dataset.bt); x.classList.toggle('on', b[k] === v); });
+    on('[data-te="rest"]', !b.notes.length); on('[data-te="tup"]', b.tup); on('[data-te="dyn"]', b.dyn); $('#te-dynlab').textContent = b.dyn || st.lastDyn || 'mf';
+    on('[data-te="bend"]', n && n.bend); on('[data-te="wb"]', b.wb); on('[data-te="trem"]', b.trem); on('[data-te="grace"]', n && n.grace); on('[data-te="trill"]', n && n.trill != null);
+    on('[data-te="text"]', b.text); on('[data-te="chord"]', b.chord); on('[data-te="pickup"]', st.block.bars[0].pickup);
     $('[data-te="selmode"]').classList.toggle('on', st.anchor != null);
     $('[data-te="phrase"]').disabled = st.anchor == null;
     $('[data-te="unphrase"]').disabled = !T.phraseAt(vc(), b.id);
     const hasH = !!st.block.harm;
     $('[data-te="harm"]').classList.toggle('hide', hasH); $('[data-te="harmcopy"]').classList.toggle('hide', !hasH); $('[data-te="harmdel"]').classList.toggle('hide', !hasH);
-    $('[data-te="harmcopy"]').textContent = st.v ? 'คัดลอกจากไลน์หลัก' : 'คัดลอกไปไลน์ประสาน';
-    const sig = T.barSigs(st.block, st.opts.time)[cb.bar]; $('[data-te="ts"]').textContent = sig.join('/');
+    const hc = $('[data-te="harmcopy"]'); hc.innerHTML = st.v ? IC.harmFrom : IC.harmTo; hc.dataset.tip = (st.v ? 'คัดลอกจากไลน์หลัก' : 'คัดลอกไปไลน์ประสาน') + '|เริ่มจากโน้ตของอีกไลน์ แล้วค่อยแก้|';
+    const sig = T.barSigs(st.block, st.opts.time)[cb.bar]; $('#te-tslab').innerHTML = sig.join('<br>');
     const bar = meta(cb.bar);
-    $('[data-te="rs"]').classList.toggle('on', !!bar.rs);
-    $('[data-te="re"]').classList.toggle('on', !!bar.re); $('[data-te="re"]').textContent = bar.re > 2 ? ':| x' + bar.re : ':|';
-    $('[data-te="alt"]').classList.toggle('on', !!(bar.alt && bar.alt.length)); $('[data-te="alt"]').textContent = bar.alt && bar.alt.length ? 'ตอนจบ ' + bar.alt.map(n => n + '.').join(' ') : 'ตอนจบ';
+    on('[data-te="rs"]', bar.rs); on('[data-te="re"]', bar.re); on('[data-te="alt"]', bar.alt && bar.alt.length);
+    on('[data-te="tempo"]', bar.tempo); on('[data-te="dbl"]', bar.dbl); on('[data-te="mark"]', bar.mark);
     $('[data-te="paste"]').disabled = !clip;
     $('[data-te="undo"]').disabled = !st.undo.length; $('[data-te="redo"]').disabled = !st.redo.length;
-    renderBend(n);
+    renderSub(n, b);
     const lab = T.STRING_LABELS[T.tuningName(st.opts.tuning)][st.cur.s - 1];
     $('#te-info').textContent = (st.block.harm ? (st.v ? 'ไลน์ประสาน · ' : 'ไลน์หลัก · ') : '') + `ห้อง ${cb.bar + 1} · จังหวะ ${cb.k + 1} · สาย ${st.cur.s} (${lab})` + (r ? ` · คลุม ${r[1] - r[0] + 1} จังหวะ` : '') + (T.phraseAt(vc(), b.id) ? ' · อยู่ในวลีที่กำหนดเอง' : '');
     const fl = fillOf()[cb.bar];
@@ -198,11 +330,28 @@
     if (!$('#te-pal').hidden) placePal();
     const h = L.beatPos.get(cb.beat.id); if (h) { const body = $('#te-body'), y = h.top; if (y < body.scrollTop || y + 120 > body.scrollTop + body.clientHeight) body.scrollTop = Math.max(0, y - 20); }
   }
-  function renderBend(n) {
-    const row = $('#te-bend'); if (row.classList.contains('hide')) return;
-    const bd = n && n.bend;
-    row.innerHTML = (n ? AMTS.map(([a, l]) => `<button class="bb${bd && bd.amt === a ? ' on' : ''}" data-bamt="${a}">${l}</button>`).join('') + '<span class="bsep"></span>' +
-      BENDS.map(([t, l]) => `<button class="bb${bd && bd.type === t ? ' on' : ''}" data-btype="${t}">${l}</button>`).join('') + `<button class="bb warn" data-bamt="0">ไม่ดัน</button>` : '<span class="muted">ใส่ตัวเลขก่อน แล้วเลือกการดันสาย</span>');
+  /** "key" → [key, true], "key=v" → [key, v] (v a number when it looks like one) */
+  function tv(x) { const [k, v] = x.split('='); return [k, v == null ? true : /^-?[\d.]+$/.test(v) ? +v : v]; }
+  /** options row under the row of the button that opened it (bend, tuplets, dynamics, tremolo, whammy, grace) */
+  function renderSub(n, b) {
+    const row = $('#te-sub'); row.classList.toggle('hide', !st.sub); if (!st.sub) return;
+    const opt = (attr, lab, isOn, cls = '') => `<button class="bb txt${isOn ? ' on' : ''}${cls}" ${attr}>${lab}</button>`;
+    const off = (attr, lab = 'ไม่มี') => opt(attr, lab, false, ' warn');
+    let h = '';
+    if (st.sub === 'bend') {
+      const bd = n && n.bend;
+      h = n ? AMTS.map(([a, l]) => opt(`data-bamt="${a}"`, l, bd && bd.amt === a)).join('') + '<span class="bsep"></span>' +
+        BENDS.map(([t, l]) => opt(`data-btype="${t}"`, l, bd && bd.type === t)).join('') + off('data-bamt="0"', 'ไม่ดัน') : '<span class="muted">ใส่ตัวเลขก่อน แล้วเลือกการดันสาย</span>';
+    } else if (st.sub === 'tup') h = Object.keys(T.TUP).map(k => opt(`data-tupv="${k}"`, k, b.tup === +k)).join('') + off('data-tupv="0"');
+    else if (st.sub === 'dyn') h = V.DYN_SET.map(d => opt(`data-dynv="${d}"`, `<i class="serif">${d}</i>`, b.dyn === d)).join('') + off('data-dynv=""');
+    else if (st.sub === 'trem') h = [8, 16, 32].map(d => opt(`data-tremv="${d}"`, noteIcon(d), b.trem === d)).join('') + off('data-tremv="0"');
+    else if (st.sub === 'wb') h = [-3, -2, -1, -0.5, 0.5, 1].map(a => opt(`data-wbv="${a}"`, (a > 0 ? '+' : '−') + (Math.abs(a) === 0.5 ? '½' : Math.abs(a)), b.wb && b.wb.amt === a)).join('') +
+      '<span class="bsep"></span>' + opt('data-wbdip', 'กดแล้วปล่อย (dip)', b.wb && b.wb.dip) + off('data-wbv="0"');
+    else if (st.sub === 'grace') h = n && n.grace ? [['', 'ไม่มีเส้นโยง'], ['h', 'H/P'], ['s', 'สไลด์']].map(([l, t]) => opt(`data-gl="${l}"`, t, (n.grace.l || '') === l)).join('') +
+      opt('data-te="graceF"', 'เฟรต ' + n.grace.f, false) + off('data-gl="x"', 'เอาออก') : '<span class="muted">กดปุ่มโน้ตประดับที่โน้ตก่อน</span>';
+    row.innerHTML = h;
+    const host = $(`#te-pal [data-sub="${st.sub}"],#te-pal [data-te="${st.sub}"]`), r = host && host.closest('.te-row');
+    if (r && r.nextElementSibling !== row) r.after(row);
   }
 
   /* ---------- editing ---------- */
@@ -245,8 +394,51 @@
     del: () => change(() => { const b = curBeat().beat; b.notes = b.notes.filter(n => n.s !== st.cur.s); }),
     dead: () => change(() => { const b = curBeat().beat; let n = b.notes.find(x => x.s === st.cur.s); if (!n) { n = { s: st.cur.s, f: 0 }; b.notes.push(n); b.notes.sort((a, c) => a.s - c.s); } n.dead = !n.dead; }),
     rest: () => change(() => selBeats().forEach(b => { b.notes = []; })),
-    dot: () => { const on = !curBeat().beat.dot; change(() => selBeats().forEach(b => { b.dot = on ? 1 : 0; if (on) b.tup = 0; })); },
-    tup: () => { const on = curBeat().beat.tup !== 3; change(() => selBeats().forEach(b => { b.tup = on ? 3 : 0; if (on) b.dot = 0; })); },
+    dot: () => { const on = curBeat().beat.dot !== 1; change(() => selBeats().forEach(b => { b.dot = on ? 1 : 0; if (on) b.tup = 0; })); },
+    ddot: () => { const on = curBeat().beat.dot !== 2; change(() => selBeats().forEach(b => { b.dot = on ? 2 : 0; if (on) b.tup = 0; })); },
+    tup: () => setTup(curBeat().beat.tup ? 0 : st.lastTup || 3),
+    dyn: () => { const b0 = curBeat().beat, d = b0.dyn ? '' : st.lastDyn || 'mf'; change(() => { const b = curBeat().beat; if (d) b.dyn = d; else delete b.dyn; }); },
+    trem: () => setBeat('trem', curBeat().beat.trem ? 0 : st.lastTrem || 16),
+    wb: () => setBeat('wb', curBeat().beat.wb ? 0 : { amt: st.lastWb || -1 }),
+    grace: () => {
+      const n = noteAt(); if (!n || n.dead) return toast('ใส่ตัวเลขที่สายนี้ก่อน');
+      if (n.grace) return change(() => { delete noteAt().grace; });
+      const f = askFret('เฟรตของโน้ตประดับ (เล่นก่อนจังหวะ)', Math.max(0, n.f - 2)); if (f == null) return;
+      st.sub = 'grace'; change(() => { noteAt().grace = { f }; });
+    },
+    graceF: () => { const n = noteAt(); if (!n || !n.grace) return; const f = askFret('เฟรตของโน้ตประดับ', n.grace.f); if (f != null) change(() => { noteAt().grace.f = f; }); },
+    trill: () => {
+      const n = noteAt(); if (!n || n.dead) return toast('ใส่ตัวเลขที่สายนี้ก่อน');
+      if (n.trill != null) return change(() => { delete noteAt().trill; });
+      const f = askFret('Trill สลับกับเฟรตที่', n.f + 2); if (f != null) change(() => { noteAt().trill = f; });
+    },
+    tempo: () => {
+      const { bi } = locate(st.cur.i), bar = meta(bi), v = prompt('Tempo ที่ห้อง ' + (bi + 1) + ' (BPM · เว้นว่าง = เอาออก)', bar.tempo || ''); if (v == null) return;
+      const n = parseInt(v, 10); if (v.trim() && !(n >= 20 && n <= 400)) return alert('ใส่ตัวเลข 20–400');
+      change(() => { if (v.trim()) bar.tempo = n; else delete bar.tempo; });
+    },
+    pickup: () => change(() => { const b0 = st.block.bars[0]; if (b0.pickup) delete b0.pickup; else b0.pickup = true; }),
+    dbl: () => change(() => { const bar = meta(locate(st.cur.i).bi); if (bar.dbl) delete bar.dbl; else bar.dbl = true; }),
+    mark: () => {
+      const { bi } = locate(st.cur.i), bar = meta(bi), v = prompt('ป้ายท่อนที่ห้อง ' + (bi + 1) + ' (เช่น Intro, Solo · เว้นว่าง = เอาออก)', bar.mark || ''); if (v == null) return;
+      change(() => { if (v.trim()) bar.mark = v.trim().slice(0, 40); else delete bar.mark; });
+    },
+    text: () => {
+      const v = prompt('ข้อความบนแทปที่บีทนี้ (เว้นว่าง = เอาออก)', curBeat().beat.text || ''); if (v == null) return;
+      change(() => { const b = curBeat().beat; if (v.trim()) b.text = v.trim().slice(0, 60); else delete b.text; });
+    },
+    chord: () => {
+      const c = curBeat().beat.chord, name = prompt('ชื่อคอร์ด (เช่น Am7 · เว้นว่าง = เอาออก)', c ? c.name : ''); if (name == null) return;
+      if (!name.trim()) return change(() => { delete curBeat().beat.chord; });
+      const cur = c && c.frets ? c.frets.slice().reverse().map(f => (f < 0 ? 'x' : f)).join(' ') : '';
+      const fv = prompt('ตำแหน่งนิ้ว สาย 6 → 1 (เช่น x 0 2 2 1 0 · เว้นว่าง = ไม่แสดงไดอะแกรม)', cur); if (fv == null) return;
+      const parts = fv.trim() ? (/\s|,/.test(fv.trim()) ? fv.trim().split(/[\s,]+/) : fv.trim().split('')) : [];
+      if (parts.length && (parts.length !== 6 || parts.some(x => !/^(x|X|-|\d{1,2})$/.test(x)))) return alert('ใส่ 6 ค่า สาย 6 → 1 เช่น x02210 หรือ x 0 2 2 1 0');
+      change(() => { const b = curBeat().beat; b.chord = { name: name.trim().slice(0, 16) }; if (parts.length) b.chord.frets = parts.map(x => (/\d/.test(x) ? +x : -1)).reverse(); });
+    },
+    strup: () => moveString(-1), strdn: () => moveString(1),
+    semup: () => shiftPitch(1), semdn: () => shiftPitch(-1), octup: () => shiftPitch(12), octdn: () => shiftPitch(-12),
+    delnote: () => (st.anchor != null ? ACT.clear() : ACT.del()),
     ins: () => { change(() => { const { bar, k } = locate(st.cur.i); bar.beats.splice(k + 1, 0, T.mkBeat(bar.beats[k].dur)); }); st.cur.i++; render(); },
     delbeat: () => {
       const r = selRange() || [st.cur.i, st.cur.i], ids = new Set(flat().slice(r[0], r[1] + 1).map(x => x.beat.id));
@@ -297,7 +489,7 @@
       const H = st.block.harm;
       change(() => { st.block.bars.forEach((b, i) => { H.bars[i] = { ts: null, beats: b.beats.map(fresh) }; }); H.phrases = []; });
     },
-    bend: () => { $('#te-bend').classList.toggle('hide'); render(); },
+    bend: () => { st.sub = st.sub === 'bend' ? null : 'bend'; render(); },
     addbar: () => {
       const { bi } = locate(st.cur.i), [nu, de] = T.barSigs(st.block, st.opts.time)[bi], d = curBeat().beat.dur;
       const cnt = Math.max(1, Math.round(nu * 4 / de / T.beatLen(T.mkBeat(d))));   // rests of the current length fill the bar
@@ -360,6 +552,21 @@
     if (curBeat().beat.notes.some(x => x.s === ns)) return toast('สาย ' + ns + ' มีโน้ตอยู่แล้ว');
     change(() => { const m = noteAt(); m.s = ns; m.f = f; curBeat().beat.notes.sort((a, c) => a.s - c.s); st.cur.s = ns; });
   }
+  /** selected beats' notes up / down by n semitones on the same strings */
+  function shiftPitch(n) {
+    const notes = selBeats().flatMap(b => b.notes.filter(x => !x.dead));
+    if (!notes.length) return toast('ไม่มีโน้ตให้ย้าย');
+    if (notes.some(x => x.f + n < 0 || x.f + n > 24)) return toast('บางโน้ตจะเกินคอกีตาร์ (เฟรต 0–24)');
+    change(() => selBeats().forEach(b => b.notes.forEach(x => { if (x.dead) return; x.f += n; if (x.grace) x.grace.f = Math.max(0, x.grace.f + n); if (x.trill != null) x.trill = Math.max(0, x.trill + n); })));
+  }
+  function askFret(q, def) {
+    const v = prompt(q, def); if (v == null || !v.trim()) return null;
+    const f = parseInt(v, 10); if (!(f >= 0 && f <= 24)) { alert('ใส่เฟรต 0–24'); return null; }
+    return f;
+  }
+  function setTup(n) { if (n) st.lastTup = n; change(() => selBeats().forEach(b => { b.tup = n; if (n) b.dot = 0; })); }
+  /** beat value on every selected beat (0 / '' = remove) */
+  function setBeat(k, v) { change(() => selBeats().forEach(b => { if (v) b[k] = T.clone(v); else delete b[k]; })); }
   function jumpBar(d) {
     const f = flat(), c = f[st.cur.i], b = (d < 0 && c.k > 0) || d === 0 ? c.bar : c.bar + d;   // ⌘← goes to the start of this bar first
     if (b < 0 || b >= vc().bars.length) return;
@@ -388,11 +595,18 @@
     if (t.dataset.te && ACT[t.dataset.te]) return ACT[t.dataset.te]();
     if (t.dataset.num != null) return typeDigit(+t.dataset.num);
     if (t.dataset.dur) { const d = +t.dataset.dur; return change(() => selBeats().forEach(b => { b.dur = d; })); }
-    if (t.dataset.tech) {
-      const k = t.dataset.tech, n = noteAt(); if (!n) return toast('ใส่ตัวเลขที่สายนี้ก่อน');
-      return change(() => { const m = noteAt(); if (k === 'slIn') m.slIn = m.slIn ? undefined : 'u'; else m[k] = !m[k]; if (!m[k]) delete m[k]; if (k === 'hp' && m.hp) delete m.sl; if (k === 'sl' && m.sl) delete m.hp; });
+    if (t.dataset.sub) { st.sub = st.sub === t.dataset.sub ? null : t.dataset.sub; return render(); }
+    if (t.dataset.nt) {
+      const [k, v] = tv(t.dataset.nt), n = noteAt(); if (!n) return toast('ใส่ตัวเลขที่สายนี้ก่อน');
+      return change(() => { const m = noteAt(); if (m[k] === v) delete m[k]; else m[k] = v; if (k === 'hp' && m.hp) delete m.sl; if (k === 'sl' && m.sl) delete m.hp; });
     }
-    if (t.dataset.btech) { const k = t.dataset.btech, on = !curBeat().beat[k]; return change(() => selBeats().forEach(b => { if (on) b[k] = true; else delete b[k]; })); }
+    if (t.dataset.bt) { const [k, v] = tv(t.dataset.bt), off = curBeat().beat[k] === v; return change(() => selBeats().forEach(b => { if (off) delete b[k]; else b[k] = v; })); }
+    if (t.dataset.tupv != null) return setTup(+t.dataset.tupv);
+    if (t.dataset.dynv != null) { const d = t.dataset.dynv; if (d) st.lastDyn = d; return change(() => { const b = curBeat().beat; if (d) b.dyn = d; else delete b.dyn; }); }
+    if (t.dataset.tremv != null) { const d = +t.dataset.tremv; if (d) st.lastTrem = d; return setBeat('trem', d); }
+    if (t.dataset.wbv != null) { const a = +t.dataset.wbv, w = curBeat().beat.wb; if (a) st.lastWb = a; return setBeat('wb', a ? { amt: a, ...(w && w.dip ? { dip: true } : {}) } : 0); }
+    if (t.dataset.wbdip != null) { const w = curBeat().beat.wb || { amt: st.lastWb || -1 }; return setBeat('wb', w.dip ? { amt: w.amt } : { amt: w.amt, dip: true }); }
+    if (t.dataset.gl != null) { const l = t.dataset.gl; return change(() => { const n = noteAt(); if (!n || !n.grace) return; if (l === 'x') delete n.grace; else if (l) n.grace.l = l; else delete n.grace.l; }); }
     if (t.dataset.bamt != null) { const a = +t.dataset.bamt; return change(() => { const n = noteAt(); if (!n) return; if (!a) delete n.bend; else n.bend = { amt: a, type: (n.bend && n.bend.type) || 'b' }; }); }
     if (t.dataset.btype) { const ty = t.dataset.btype; return change(() => { const n = noteAt(); if (!n) return; n.bend = { amt: (n.bend && n.bend.amt) || 1, type: ty }; }); }
   }
@@ -441,7 +655,7 @@
   function onKey(e) {
     if (!st || $('#te').hidden || /textarea|input/i.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey, k = e.key, kl = k.length === 1 ? k.toLowerCase() : k;
-    const tech = name => $(`#te-tech [data-tech="${name}"],#te-tech [data-btech="${name}"]`).click();
+    const tech = name => $(`#te-pal [data-nt="${name}"],#te-pal [data-bt="${name}"]`).click();
     if (mod) {
       const plus = k === '+' || k === '=', minus = k === '-' || k === '_';
       if (kl === 'z') e.shiftKey ? ACT.redo() : ACT.undo();
@@ -466,6 +680,10 @@
     // Guitar Pro keys: + shorter, − longer
     else if (k === '+' || k === '=') stepDur(-1); else if (k === '-' || k === '_') stepDur(1);
     else if (k === '.' || k === '>') ACT.dot(); else if (k === '/') ACT.tup(); else if (kl === 'r') ACT.rest();
+    else if (e.shiftKey && /^[ASVY]$/.test(k)) tech({ A: 'acc=2', S: 'sl=l', V: 'vib=w', Y: 'harm=a' }[k]);
+    else if (kl === 'a') tech('acc=1'); else if (kl === 'k') tech('stac'); else if (kl === 'f') tech('ferm');
+    else if (kl === 'd') tech('stroke=d'); else if (kl === 'u') tech('stroke=u');
+    else if (kl === 'g') ACT.grace(); else if (kl === 'e') ACT.trill(); else if (kl === 'q') ACT.trem(); else if (kl === 'w') ACT.wb();
     else if (kl === 'h') tech('hp'); else if (kl === 's') tech('sl'); else if (kl === 'v') tech('vib'); else if (kl === 'o') tech('ghost');
     else if (kl === 'y') tech('harm'); else if (kl === 't') tech('tap'); else if (kl === 'l') tech('tie');
     else if (kl === 'p') tech('pm'); else if (kl === 'i') tech('ring'); else if (kl === 'b') { if ($('#te-pal').hidden) openPal(); ACT.bend(); }
@@ -497,7 +715,7 @@
     st = { block: T.clone(block), v: 0, cur: { i: 0, s: 3 }, anchor: null, undo: [], redo: [], opts, digit: null };
     fixup();
     $('.te-title').textContent = opts.title || 'แก้ไขแทป';
-    $('#te-bend').classList.add('hide');
+
     $('#te').hidden = false; document.body.classList.add('te-open');
     setMode(opts.text ? 'text' : 'grid');
   }

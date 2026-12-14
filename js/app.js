@@ -1748,7 +1748,7 @@ function renderKeyPop() {
 }
 $('#p-key').addEventListener('click', e => { const b = e.target.closest('[data-setkey]'); if (b) keyTarget == null ? setKey(b.dataset.setkey) : setSectionKey(keyTarget, b.dataset.setkey); });
 const keyDelta = (from, to) => { const d = ((parseKey(to).idx - parseKey(from).idx) % 12 + 12) % 12; return d > 6 ? d - 12 : d; };
-const transposeSection = (s, n, key) => { const fl = key ? useFlats(key) : n < 0; s.lines.forEach(l => { l.chords.forEach(t => t.text = transposeChord(t.text, n, fl)); normalizeChords(l.chords); }); if (n && s.tabs) s.tabs = s.tabs.map(b => FFTab.transposeBlock(b, n, song.meta.tuning).block); };
+const transposeSection = (s, n, key) => { const fl = key ? useFlats(key) : n < 0; s.lines.forEach(l => { l.chords.forEach(t => t.text = transposeChord(t.text, n, fl)); normalizeChords(l.chords); }); if (n && s.tabs) s.tabs = s.tabs.map(b => FFTab.transposeBlock(b, n, song.meta.tuning, c => transposeChord(c, n, fl)).block); };
 /** key change for one section — asks whether to transpose that section's chords too */
 function setSectionKey(si, nk) {
   closeAllPops();
@@ -1853,8 +1853,9 @@ function buildPreview(n, width, full) {
 pvEl.addEventListener('pointerdown', e => { const s = e.target.closest('.pv-sec'); $$('.pv-sec.touched', pvEl).forEach(x => x !== s && x.classList.remove('touched')); if (s && e.pointerType !== 'mouse') s.classList.add('touched'); });
 /* ---- tabs (view / preview / editor / PNG) ---- */
 const tabScale = () => ui.pfs / 18;
+const tabChordFn = n => c => transposeChord(c, n, song.key ? useFlats(transposeKey(song.key, n)) : n < 0);
 function tabLayout(block, n, width, scale, phrases) {
-  const r = FFTab.transposeBlock(block, n, song.meta.tuning);
+  const r = FFTab.transposeBlock(block, n, song.meta.tuning, tabChordFn(n));
   return FFTabView.layout(r.block, { width, scale, time: song.meta.time, phrases, warn: r.warn });
 }
 /** read-only tab blocks under a section, transposed by n; every block can be collapsed / expanded */
@@ -2182,12 +2183,14 @@ function sanitizeSong(s) {
 /** tab blocks from storage / files / backups: keep only well-formed data */
 function sanitizeTabs(t) {
   if (!Array.isArray(t)) return [];
-  const DUR = [1, 2, 4, 8, 16, 32];
+  const DUR = [1, 2, 4, 8, 16, 32, 64];
   const phr = ps => Array.isArray(ps) ? ps.filter(p => p && p.a && p.b).map(p => ({ a: String(p.a), b: String(p.b) })) : [];
   const bars = list => list.filter(x => x && Array.isArray(x.beats)).map(x => ({ ts: Array.isArray(x.ts) ? [clamp(+x.ts[0] || 4, 1, 32), DUR.includes(+x.ts[1]) ? +x.ts[1] : 4] : null,
       ...(x.rs ? { rs: true } : {}), ...(+x.re >= 2 ? { re: clamp(Math.round(+x.re), 2, 99) } : {}),
       ...(Array.isArray(x.alt) && x.alt.length ? { alt: [...new Set(x.alt.map(n => Math.round(+n)).filter(n => n >= 1 && n <= 99))].sort((a, c) => a - c) } : {}),
-      beats: x.beats.filter(Boolean).map(bt => ({ ...bt, id: String(bt.id || FFTab.id()), dur: DUR.includes(+bt.dur) ? +bt.dur : 8, dot: bt.dot ? 1 : 0, tup: bt.tup === 3 ? 3 : 0,
+      ...(+x.tempo > 0 ? { tempo: clamp(Math.round(+x.tempo), 20, 400) } : {}), ...(x.dbl ? { dbl: true } : {}), ...(x.pickup ? { pickup: true } : {}),
+      ...(x.mark ? { mark: String(x.mark).slice(0, 40) } : {}),
+      beats: x.beats.filter(Boolean).map(bt => ({ ...bt, id: String(bt.id || FFTab.id()), dur: DUR.includes(+bt.dur) ? +bt.dur : 8, dot: bt.dot === 2 ? 2 : bt.dot ? 1 : 0, tup: FFTab.TUP[bt.tup] ? +bt.tup : 0,
         notes: Array.isArray(bt.notes) ? bt.notes.filter(n => n && +n.s >= 1 && +n.s <= 6).map(n => ({ ...n, s: +n.s, f: clamp(Math.round(+n.f || 0), 0, 30) })) : [] })) })).filter(x => x.beats.length);
   return t.filter(b => b && Array.isArray(b.bars)).map(b => {
     const o = { id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),

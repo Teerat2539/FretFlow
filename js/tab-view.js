@@ -8,11 +8,36 @@
   const QW = 44;   // px per quarter note: spacing follows time, a half note sits twice as far from the next as a quarter
 
   function noteLabel(n) { let t = n.dead ? 'x' : String(n.f); if (n.harm) t = '<' + t + '>'; if (n.ghost) t = '(' + t + ')'; return t; }
+  /** room left of the numbers for grace notes / the strum arrow (unscaled px) */
+  const preW = bt => (bt.notes.some(n => n.grace) ? 14 : 0) + (bt.brush ? 8 : 0);
   /** narrowest slot a beat needs so its numbers don't touch the next ones */
   function minW(bt, s) {
     let w = 20;
-    for (const n of bt.notes) { w = Math.max(w, noteLabel(n).length * 7 + 13); if (n.bend) w = Math.max(w, 30); if (n.sl || n.hp) w = Math.max(w, 30); }
-    return w * s;
+    for (const n of bt.notes) { w = Math.max(w, noteLabel(n).length * 7 + 13 + (n.trill != null ? 16 : 0)); if (n.bend) w = Math.max(w, 30); if (n.sl || n.hp || n.slOut) w = Math.max(w, 30); }
+    if (bt.chord) w = Math.max(w, bt.chord.name.length * 6.5 + 8, bt.chord.frets ? 30 : 0);
+    if (bt.text) w = Math.max(w, Math.min(80, bt.text.length * 5.5));
+    return (w + preW(bt)) * s;
+  }
+  /* rows of marks above a staff, top → bottom: [key, height]. A row exists on a system only when something there uses it. */
+  const LANES = [['mark', 20], ['tempo', 16], ['alt', 16], ['chord', 16], ['text', 14], ['dyn', 16], ['bfx', 16], ['pm', 13], ['ring', 13],
+    ['trill', 14], ['bend', 24], ['vib', 11], ['art', 12]];
+  const NOTE_LANE = { trill: n => n.trill != null, bend: n => n.bend, vib: n => n.vib, art: n => n.acc || n.stac || n.tap || n.harm === 'a' };
+  const BEAT_LANE = { chord: b => b.chord, text: b => b.text, dyn: b => b.dyn || b.hair, bfx: b => b.ferm || b.stroke || b.rasg || b.fade || b.wb, pm: b => b.pm, ring: b => b.ring, art: b => b.sp };
+  const BAR_LANE = { mark: b => b.mark, tempo: b => b.tempo, alt: b => b.alt && b.alt.length };
+  /** y offsets (unscaled, negative = above the top line) of the rows one voice needs on one system, plus their total height */
+  function lanesOf(vb, ln, main) {
+    const beats = ln.flatMap(b => (vb.bars[b.bi] || { beats: [] }).beats), on = {};
+    for (const [k] of LANES) {
+      if (BAR_LANE[k]) on[k] = main && ln.some(b => BAR_LANE[k](b.bar));
+      else on[k] = beats.some(bt => (BEAT_LANE[k] && BEAT_LANE[k](bt)) || (NOTE_LANE[k] && bt.notes.some(NOTE_LANE[k])));
+    }
+    const off = {}; let acc = 6;
+    for (let i = LANES.length - 1; i >= 0; i--) {
+      const [k, h0] = LANES[i]; if (!on[k]) continue;
+      const h = k === 'chord' && beats.some(bt => bt.chord && bt.chord.frets) ? 46 : h0;
+      off[k] = -(acc + h / 2); acc += h;
+    }
+    return { off, h: acc };
   }
   /** onsets of every beat in a bar, in quarter notes */
   function onsets(bar) { let t = 0; return bar.beats.map((bt, j) => { const o = { t, bt, j }; t += T.beatLen(bt); return o; }); }
@@ -28,7 +53,6 @@
     const voices = [{ bars: block.bars, phrases: block.phrases || [], num: 'num' }];
     if (block.harm && block.harm.bars && block.harm.bars.length) voices.push({ bars: block.harm.bars, phrases: block.harm.phrases || [], num: 'num2' });
     const two = voices.length > 1;
-    const tallBars = (vb, ln) => ln.some(b => (vb.bars[b.bi] || { beats: [] }).beats.some(bt => bt.pm || bt.ring || bt.notes.some(n => n.bend || n.vib || n.tap)));
     const sigs = T.barSigs(block, opts.time);
     const fills = opts.check ? voices.map(v => T.barFill({ bars: v.bars }, opts.time, block)) : null;
     // one time grid per bar, shared by both lines
@@ -36,7 +60,8 @@
       const showTs = bi === 0 || !!bar.ts;
       const pre = (showTs ? 26 * s : 0) + 12 * s + (bar.rs ? 10 * s : 0);
       const per = voices.map(v => onsets(v.bars[bi] || { beats: [] }));
-      const need = sigs[bi][0] * 4 / sigs[bi][1];
+      const have = Math.max(...voices.map(v => (v.bars[bi] || { beats: [] }).beats.reduce((a, b) => a + T.beatLen(b), 0)));
+      const need = bi === 0 && bar.pickup && have > 0 && have < sigs[bi][0] * 4 / sigs[bi][1] ? have : sigs[bi][0] * 4 / sigs[bi][1];
       const end = Math.max(need, ...voices.map(v => (v.bars[bi] || { beats: [] }).beats.reduce((a, b) => a + T.beatLen(b), 0)));
       const times = [...new Set(per.flat().map(o => Math.round(o.t * 1e4) / 1e4))].sort((a, b) => a - b);
       const cols = times.map((t, c) => {
@@ -48,22 +73,22 @@
     });
     const lines = splitLines(block, bars);
     const natOf = ln => ln.reduce((a, b) => a + b.nat, 0);
-    const hasAlt = ln => ln.some(b => b.bar.alt && b.bar.alt.length);
     // vertical layout of each system: [phrases] [marks] main staff [rhythm] ([marks] harmony staff [rhythm])
     let yAcc = 0;
     const sys = lines.map(ln => {
-      const top = yAcc, A0 = ((tallBars(voices[0], ln) ? 52 : 24) + (hasAlt(ln) ? 16 : 0)) * s;
-      const st = [{ stT: top + PH + A0 }];
-      st[0].stB = st[0].stT + 5 * G; st[0].rhY = st[0].stB + R - 8 * s;
-      if (two) { const t1 = st[0].stB + R + (tallBars(voices[1], ln) ? 40 : 12) * s; st.push({ stT: t1, stB: t1 + 5 * G, rhY: t1 + 5 * G + R - 8 * s }); }
+      const top = yAcc, la = voices.map((vb, v) => lanesOf(vb, ln, v === 0));
+      const ly = (S, v) => { const o = {}; for (const k in la[v].off) o[k] = S.stT + la[v].off[k] * s; return o; };
+      const st = [{ stT: top + PH + Math.max(24, la[0].h + 8) * s }];
+      st[0].stB = st[0].stT + 5 * G; st[0].rhY = st[0].stB + R - 8 * s; st[0].ly = ly(st[0], 0);
+      if (two) { const t1 = st[0].stB + R + Math.max(12, la[1].h + 4) * s; st.push({ stT: t1, stB: t1 + 5 * G, rhY: t1 + 5 * G + R - 8 * s }); st[1].ly = ly(st[1], 1); }
       const bottom = st[st.length - 1].stB + R + GAP; yAcc = bottom;
-      return { top, A0, st, bottom };
+      return { top, st, bottom };
     });
     const P = [], hits = [], beatPos = new Map(); let maxX = 0;
 
     let prevK = 1; const barPos = [], systems = [];
     lines.forEach((ln, li) => {
-      const { top, A0, st, bottom } = sys[li];
+      const { top, st, bottom } = sys[li];
       const nat = natOf(ln);
       // every system fills the width; a last system shorter than the one above keeps that one's spacing
       let k = W / nat;
@@ -86,6 +111,7 @@
             P.push({ t: 'T', x: tx, y: S.stT + 4.6 * G, s: String(de), size: 2.3 * G, c: 'fg', a: 'm', f: 'serif', w: 700 });
           }
           if (b.bar.re) repeatSign(P, xe, S.stT, G, s, -1);
+          else if (b.bar.dbl) P.push({ t: 'L', x1: xe - 3.5 * s, y1: S.stT, x2: xe - 3.5 * s, y2: S.stB, c: 'fg', w: 1.1 });
           const f = fills && fills[v][b.bi];
           if (f && !T.barOk(f)) {
             P.unshift({ t: 'R', x, y: S.stT, w: xe - x, h: 5 * G, c: 'err', o: 0.13 });
@@ -93,6 +119,9 @@
             P.push({ t: 'T', x: x + 24 * s, y: S.stT - (v ? 3 : 14) * s, s: f.have > f.need ? 'เกิน' : 'ไม่ครบ', size: 9 * s, c: 'err', a: 's', f: 'ui', w: 700 });
           }
         });
+        const L0 = st[0].ly;
+        if (b.bar.mark) { const tw = (b.bar.mark.length * 6.2 + 10) * s; P.push({ t: 'R', x: x + 2 * s, y: L0.mark - 8 * s, w: tw, h: 16 * s, c: 'fg', o: 0, sw: 1.1, r: 2 * s }); P.push({ t: 'T', x: x + 7 * s, y: L0.mark + 4 * s, s: b.bar.mark, size: 10.5 * s, c: 'fg', a: 's', f: 'num', w: 700 }); }
+        if (b.bar.tempo) P.push({ t: 'T', x: x + 4 * s, y: L0.tempo + 4 * s, s: '♩ = ' + b.bar.tempo, size: 10.5 * s, c: 'fg', a: 's', f: 'num', w: 700 });
         if (b.bar.re > 2) P.push({ t: 'T', x: xe - 2 * s, y: st[0].stT - 14 * s, s: 'x' + b.bar.re, size: 10 * s, c: 'fg', a: 'e', f: 'num', w: 700 });
         // column x positions, then each beat sits on the column of its onset
         let cx0 = x + b.pre * k; const colX = new Map();
@@ -102,11 +131,11 @@
           const S = st[v]; if (!S) return;
           const key = Math.round(o.t * 1e4) / 1e4, x0 = colX.get(key);
           const nx = list[j + 1], x1 = nx ? colX.get(Math.round(nx.t * 1e4) / 1e4) : contentEnd;
-          const cx = x0 + Math.min((x1 - x0) / 2, 12 * s), [y0, y1] = band(v);
-          beatPos.set(o.bt.id, { cx, x0, x1, li, stT: S.stT, stB: S.stB, rhY: S.rhY, top, bar: b.bi, k: j, v });
+          const gw = preW(o.bt) * s, cx = x0 + gw + Math.min((x1 - x0 - gw) / 2, 12 * s), [y0, y1] = band(v);
+          beatPos.set(o.bt.id, { cx, x0, x1, li, stT: S.stT, stB: S.stB, rhY: S.rhY, ly: S.ly, top, bar: b.bi, k: j, v });
           hits.push({ id: o.bt.id, v, bar: b.bi, k: j, x0, x1, cx, top: y0, bottom: y1, stT: S.stT, G });
         }));
-        barPos[b.bi] = { x0: x, x1: xe, li, y: st[0].stT - A0 + 8 * s };
+        barPos[b.bi] = { x0: x, x1: xe, li, y: (st[0].ly.alt || 0) - 5 * s };
         x = xe;
       });
       st.forEach(S => P.push({ t: 'L', x1: x, y1: S.stT, x2: x, y2: S.stB, c: 'fg', w: 1.3 }));
@@ -155,12 +184,25 @@
     const numW = t => (t.length * 0.6 + 0.25) * 11.5 * s;
     flat.forEach((x, i) => {
       const bt = x.beat, p = beatPos.get(bt.id); if (!p) return;
-      const fs = 11.5 * s;
+      const fs = 11.5 * s, ly = p.ly;
       if (!bt.notes.length) { drawRest(P, bt, p, G, s); }
+      beatMarks(P, bt, p, s, G, numW);
       bt.notes.forEach(n => {
         const y = p.stT + (n.s - 1) * G, lab = noteLabel(n), w = numW(lab);
         P.push({ t: 'R', x: p.cx - w / 2, y: y - fs * 0.55, w, h: fs * 1.1, c: 'bg' });
         P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: n.tie ? 'muted' : NUM, a: 'm', f: 'num', w: 600 });
+        if (n.grace) {
+          const gl = String(n.grace.f), gs = fs * 0.72, gx = p.cx - w / 2 - 7 * s, gwid = (gl.length * 0.6 + 0.2) * gs;
+          P.push({ t: 'R', x: gx - gwid / 2, y: y - gs * 0.55, w: gwid, h: gs * 1.1, c: 'bg' });
+          P.push({ t: 'T', x: gx, y: y + gs * 0.36, s: gl, size: gs, c: NUM, a: 'm', f: 'num', w: 600 });
+          if (n.grace.l === 's') P.push({ t: 'L', x1: gx + gwid / 2, y1: y + (n.grace.f < n.f ? 2 : -2) * s, x2: p.cx - w / 2, y2: y + (n.grace.f < n.f ? -2 : 2) * s, c: 'fg', w: 1 });
+          else if (n.grace.l === 'h') arc(P, gx, p.cx - 2 * s, y - G * 0.45, 4 * s, 'fg', s, false);
+        }
+        if (n.trill != null) {
+          P.push({ t: 'T', x: p.cx + w / 2 + 2 * s, y: y + fs * 0.26, s: '(' + n.trill + ')', size: fs * 0.72, c: NUM, a: 's', f: 'num', w: 600 });
+          P.push({ t: 'T', x: p.cx - 6 * s, y: ly.trill + 4 * s, s: 'tr', size: 10.5 * s, c: 'fg', a: 's', f: 'serif', it: true, w: 700 });
+          wave(P, p.cx + 6 * s, Math.max(p.cx + 14 * s, p.x1 - 4 * s), ly.trill, s);
+        }
         if ((bt.dur === 2 || bt.dur === 1) && !n.dead) P.push({ t: 'C', cx: p.cx, cy: y, r: Math.max(w / 2, fs * 0.62) + 1.5 * s, c: NUM, w: 1.1 });
         const nx = nextOnString(i, n.s), np = nx && beatPos.get(nx.beat.id), sameLine = np && np.li === p.li;
         if (n.tie) { const pv = prevOnString(i, n.s), pp = pv && beatPos.get(pv.beat.id); if (pp && pp.li === p.li) arc(P, pp.cx + 5 * s, p.cx - 5 * s, y + G * 0.55, 6 * s, 'muted', s, true); }
@@ -171,13 +213,16 @@
         }
         if (n.sl) {
           const x1 = p.cx + w / 2 + 1, up = nx ? nx.n.f > n.f : false;
-          if (sameLine) { const x2 = np.cx - numW(noteLabel(nx.n)) / 2 - 1; P.push({ t: 'L', x1, y1: y + (up ? 3 : -3) * s, x2, y2: y + (up ? -3 : 3) * s, c: 'fg', w: 1.2 }); P.push({ t: 'T', x: (x1 + x2) / 2, y: p.stT - 4 * s, s: 'sl.', size: 9 * s, c: 'fg', a: 'm', f: 'serif', it: true }); }
-          else P.push({ t: 'L', x1, y1: y - 2 * s, x2: x1 + 12 * s, y2: y + 4 * s, c: 'fg', w: 1.2 });
+          if (sameLine) {
+            const x2 = np.cx - numW(noteLabel(nx.n)) / 2 - 1; P.push({ t: 'L', x1, y1: y + (up ? 3 : -3) * s, x2, y2: y + (up ? -3 : 3) * s, c: 'fg', w: 1.2 });
+            if (n.sl === 'l') arc(P, p.cx + 3 * s, np.cx - 3 * s, y - G * 0.5, 7 * s, 'fg', s, false);
+            else P.push({ t: 'T', x: (x1 + x2) / 2, y: p.stT - 4 * s, s: 'sl.', size: 9 * s, c: 'fg', a: 'm', f: 'serif', it: true });
+          } else P.push({ t: 'L', x1, y1: y - 2 * s, x2: x1 + 12 * s, y2: y + 4 * s, c: 'fg', w: 1.2 });
         }
-        if (n.slIn) { const x2 = p.cx - w / 2 - 1, d = n.slIn === 'u' ? 1 : -1; P.push({ t: 'L', x1: x2 - 11 * s, y1: y + 4 * s * d, x2, y2: y - 2 * s * d, c: 'fg', w: 1.2 }); }
+        if (n.slOut) { const x1 = p.cx + w / 2 + 1, d = n.slOut === 'd' ? 1 : -1; P.push({ t: 'L', x1, y1: y - 2 * s * d, x2: x1 + 11 * s, y2: y + 4 * s * d, c: 'fg', w: 1.2 }); }
+        if (n.slIn) { const x2 = p.cx - w / 2 - 1 - (n.grace ? 14 * s : 0), d = n.slIn === 'u' ? 1 : -1; P.push({ t: 'L', x1: x2 - 11 * s, y1: y + 4 * s * d, x2, y2: y - 2 * s * d, c: 'fg', w: 1.2 }); }
         if (n.bend) drawBend(P, n, p, y, w, s, G);
-        if (n.vib) wave(P, p.cx - 6 * s, p.cx + Math.max(18 * s, (p.x1 - p.x0) - 6 * s), p.stT - 13 * s, s);
-        if (n.tap) P.push({ t: 'T', x: p.cx, y: p.stT - 22 * s, s: 'T', size: 9 * s, c: 'fg', a: 'm', f: 'num', w: 700 });
+        if (n.vib) wave(P, p.cx - 6 * s, p.cx + Math.max(18 * s, (p.x1 - p.x0) - 6 * s), ly.vib, s, n.vib === 'w');
       });
     });
 
@@ -194,10 +239,18 @@
         if (beamable) { if (!group.length) gIdx = gi; group.push(bt); } else if (bt.notes.length) drawGroup(P, [bt], beatPos, s);
       });
       flush();
-      // triplet brackets: runs of tup beats, 3 per bracket
+      // tuplet brackets: runs of beats with the same tuplet, n beats per bracket
       let run = [];
-      const doneRun = () => { for (let i = 0; i + 2 < run.length; i += 3) { const a = beatPos.get(run[i].id), b = beatPos.get(run[i + 2].id); if (!a || !b || a.li !== b.li) continue; const y = a.rhY + 7 * s; P.push({ t: 'L', x1: a.cx, y1: y - 3 * s, x2: a.cx, y2: y, c: 'fg', w: 1 }, { t: 'L', x1: a.cx, y1: y, x2: b.cx, y2: y, c: 'fg', w: 1 }, { t: 'L', x1: b.cx, y1: y, x2: b.cx, y2: y - 3 * s, c: 'fg', w: 1 }); P.push({ t: 'R', x: (a.cx + b.cx) / 2 - 5 * s, y: y - 5 * s, w: 10 * s, h: 10 * s, c: 'bg' }); P.push({ t: 'T', x: (a.cx + b.cx) / 2, y: y + 3.5 * s, s: '3', size: 9 * s, c: 'fg', a: 'm', f: 'serif', it: true }); } run = []; };
-      bar.beats.forEach(bt => { if (bt.tup === 3) run.push(bt); else doneRun(); }); doneRun();
+      const doneRun = () => {
+        if (!run.length) return; const n = run[0].tup;
+        for (let i = 0; i + n - 1 < run.length; i += n) {
+          const a = beatPos.get(run[i].id), b = beatPos.get(run[i + n - 1].id); if (!a || !b || a.li !== b.li) continue; const y = a.rhY + 7 * s;
+          P.push({ t: 'L', x1: a.cx, y1: y - 3 * s, x2: a.cx, y2: y, c: 'fg', w: 1 }, { t: 'L', x1: a.cx, y1: y, x2: b.cx, y2: y, c: 'fg', w: 1 }, { t: 'L', x1: b.cx, y1: y, x2: b.cx, y2: y - 3 * s, c: 'fg', w: 1 });
+          P.push({ t: 'R', x: (a.cx + b.cx) / 2 - 6 * s, y: y - 5 * s, w: 12 * s, h: 10 * s, c: 'bg' }); P.push({ t: 'T', x: (a.cx + b.cx) / 2, y: y + 3.5 * s, s: String(n), size: 9 * s, c: 'fg', a: 'm', f: 'serif', it: true });
+        }
+        run = [];
+      };
+      bar.beats.forEach(bt => { if (bt.tup && (!run.length || run[0].tup === bt.tup)) run.push(bt); else { doneRun(); if (bt.tup) run.push(bt); } }); doneRun();
     });
 
     // palm mute / let ring spans
@@ -207,7 +260,7 @@
         if (!run.length) return;
         const segs = []; run.forEach(bt => { const p = beatPos.get(bt.id); const sg = segs[segs.length - 1]; if (sg && sg.li === p.li) sg.b = p; else segs.push({ li: p.li, a: p, b: p }); });
         segs.forEach((sg, k) => {
-          const y = sg.a.stT - 34 * s, lab = key === 'pm' ? 'P.M.' : 'let ring', x0 = sg.a.cx - 6 * s, x1 = sg.b.x1 - 3 * s;
+          const y = sg.a.ly[key], lab = key === 'pm' ? 'P.M.' : 'let ring', x0 = sg.a.cx - 6 * s, x1 = sg.b.x1 - 3 * s;
           let tx = x0;
           if (k === 0) { P.push({ t: 'T', x: x0, y: y + 3 * s, s: lab, size: 9 * s, c: 'fg', a: 's', f: 'serif', it: true }); tx = x0 + (lab.length * 4.6 + 3) * s; }
           if (x1 > tx) { P.push({ t: 'L', x1: tx, y1: y, x2: x1, y2: y, c: 'fg', w: 1, dash: [3 * s, 2 * s] }); P.push({ t: 'L', x1, y1: y - 3 * s, x2: x1, y2: y + 3 * s, c: 'fg', w: 1 }); }
@@ -216,6 +269,17 @@
       };
       flat.forEach(x => { if (x.beat[key]) run.push(x.beat); else done(); }); done();
     }
+    // crescendo / diminuendo wedges: runs of beats with the same value, one wedge per system
+    let hr = [];
+    const doneH = () => {
+      if (!hr.length) return;
+      const segs = []; hr.forEach(bt => { const p = beatPos.get(bt.id); const sg = segs[segs.length - 1]; if (sg && sg.li === p.li) sg.b = p; else segs.push({ li: p.li, a: p, b: p, bt }); });
+      const cr = hr[0].hair === 'cr';
+      segs.forEach(sg => { const y = sg.a.ly.dyn, x0 = sg.a.cx + (sg.bt.dyn ? 12 : -4) * s, x1 = sg.b.x1 - 3 * s, o = 4 * s; if (x1 <= x0) return;
+        P.push({ t: 'P', d: cr ? `M${x1} ${y - o} L ${x0} ${y} L ${x1} ${y + o}` : `M${x0} ${y - o} L ${x1} ${y} L ${x0} ${y + o}`, c: 'fg', w: 1.1 }); });
+      hr = [];
+    };
+    flat.forEach(x => { const h = x.beat.hair; if (h && (!hr.length || hr[0].hair === h)) hr.push(x.beat); else { doneH(); if (h) hr.push(x.beat); } }); doneH();
 
     // phrase brackets (editor only, active line)
     if (phrases) vb.phrases.forEach(ph => {
@@ -258,12 +322,13 @@
     const y0 = ps[0].stB + 5 * s, y1 = ps[0].rhY;
     group.forEach((bt, i) => {
       const p = ps[i];
-      if (bt.dur === 1) return;
       const yEnd = bt.dur === 2 ? y0 + (y1 - y0) * 0.45 : y1;
+      if (bt.trem) { const ym = bt.dur === 1 ? y0 + 6 * s : (y0 + yEnd) / 2 - 2 * s, k = bt.trem >= 32 ? 3 : bt.trem >= 16 ? 2 : 1; for (let j = 0; j < k; j++) P.push({ t: 'L', x1: p.cx - 4 * s, y1: ym + (j * 3.5 + 2) * s, x2: p.cx + 4 * s, y2: ym + (j * 3.5 - 1) * s, c: 'fg', w: 1.8 * s }); }
+      if (bt.dur === 1) return;
       P.push({ t: 'L', x1: p.cx, y1: y0, x2: p.cx, y2: yEnd, c: 'fg', w: 1.1 });
-      if (bt.dot) P.push({ t: 'C', cx: p.cx + 4.5 * s, cy: yEnd - 2 * s, r: 1.6 * s, c: 'fg', fill: true });
+      for (let d = 0; d < (bt.dot || 0); d++) P.push({ t: 'C', cx: p.cx + (4.5 + d * 4) * s, cy: yEnd - 2 * s, r: 1.6 * s, c: 'fg', fill: true });
     });
-    const nb = d => (d >= 32 ? 3 : d >= 16 ? 2 : d >= 8 ? 1 : 0);
+    const nb = d => (d >= 64 ? 4 : d >= 32 ? 3 : d >= 16 ? 2 : d >= 8 ? 1 : 0);
     if (group.length === 1) {               // flags
       const bt = group[0], p = ps[0];
       for (let k = 0; k < nb(bt.dur); k++) { const y = y1 - k * 5 * s; P.push({ t: 'P', d: `M${p.cx} ${y} q ${5 * s} ${-3 * s} ${6 * s} ${-9 * s}`, c: 'fg', w: 1.3 }); }
@@ -271,7 +336,7 @@
     }
     const th = 2.6 * s;
     P.push({ t: 'R', x: ps[0].cx, y: y1 - th, w: ps[ps.length - 1].cx - ps[0].cx + 1, h: th, c: 'fg' });
-    for (let lvl = 2; lvl <= 3; lvl++) {
+    for (let lvl = 2; lvl <= 4; lvl++) {
       group.forEach((bt, i) => {
         if (nb(bt.dur) < lvl) return;
         const yb = y1 - th - (lvl - 1) * 4.2 * s + th;
@@ -287,24 +352,82 @@
     else if (bt.dur === 2) P.push({ t: 'R', x: cx - 6 * s, y: p.stT + 2 * G - G * 0.5, w: 12 * s, h: G * 0.5, c: 'fg' });
     else if (bt.dur === 4) P.push({ t: 'P', d: `M${cx - 2 * s} ${mid - 12 * s} l ${5 * s} ${6 * s} l ${-4 * s} ${5 * s} l ${5 * s} ${6 * s} q ${-6 * s} ${-2 * s} ${-3 * s} ${6 * s}`, c: 'fg', w: 1.8 });
     else {
-      const n = bt.dur >= 32 ? 3 : bt.dur >= 16 ? 2 : 1;
+      const n = bt.dur >= 64 ? 4 : bt.dur >= 32 ? 3 : bt.dur >= 16 ? 2 : 1;
       P.push({ t: 'L', x1: cx + 3 * s, y1: mid - 7 * s, x2: cx - 2 * s, y2: mid + 9 * s, c: 'fg', w: 1.3 });
       for (let k = 0; k < n; k++) { const y = mid - 7 * s + k * 5 * s, x = cx + 3 * s - k * 1.6 * s; P.push({ t: 'C', cx: x - 5 * s, cy: y + 1 * s, r: 1.9 * s, c: 'fg', fill: true }); P.push({ t: 'P', d: `M${x - 5 * s} ${y + 2 * s} Q ${x - 1 * s} ${y + 3 * s} ${x} ${y}`, c: 'fg', w: 1.2 }); }
     }
-    if (bt.dot) P.push({ t: 'C', cx: cx + 8 * s, cy: mid - 4 * s, r: 1.6 * s, c: 'fg', fill: true });
+    for (let d = 0; d < (bt.dot || 0); d++) P.push({ t: 'C', cx: cx + (8 + d * 4) * s, cy: mid - 4 * s, r: 1.6 * s, c: 'fg', fill: true });
   }
   function arc(P, x1, x2, y, h, c, s, below) {
     if (x2 <= x1) return;
     const d = below ? h : -h;
     P.push({ t: 'P', d: `M${x1} ${y} Q ${(x1 + x2) / 2} ${y + d} ${x2} ${y}`, c, w: 1.1 });
   }
-  function wave(P, x1, x2, y, s) {
-    let d = `M${x1} ${y}`; const step = 4 * s; let up = true;
-    for (let x = x1; x < x2; x += step) { d += ` q ${step / 2} ${up ? -3 * s : 3 * s} ${step} 0`; up = !up; }
-    P.push({ t: 'P', d, c: 'fg', w: 1.2 });
+  function wave(P, x1, x2, y, s, wide) {
+    let d = `M${x1} ${y}`; const step = (wide ? 6 : 4) * s, a = (wide ? 4.5 : 3) * s; let up = true;
+    for (let x = x1; x < x2; x += step) { d += ` q ${step / 2} ${up ? -a : a} ${step} 0`; up = !up; }
+    P.push({ t: 'P', d, c: 'fg', w: wide ? 1.7 : 1.2 });
+  }
+  const DYN_SET = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'];
+  const half = a => { const v = Math.abs(a), t = (v % 1 ? (v >= 1 ? Math.floor(v) : '') + '½' : String(v)); return (a < 0 ? '−' : '+') + t; };
+  /** beat-level marks: chord, text, dynamics, stroke / fermata / rasg. / fade / whammy, accents & co, strum arrow */
+  function beatMarks(P, bt, p, s, G, numW) {
+    const ly = p.ly, cx = p.cx;
+    if (bt.chord) {
+      const fr = bt.chord.frets, yb = ly.chord + (fr ? 15 : 4) * s;
+      P.push({ t: 'T', x: cx, y: yb, s: bt.chord.name, size: 10.5 * s, c: 'fg', a: 'm', f: 'num', w: 700 });
+      if (fr) chordBox(P, fr, cx, ly.chord - 16 * s, s);
+    }
+    if (bt.text) P.push({ t: 'T', x: cx - 6 * s, y: ly.text + 4 * s, s: bt.text, size: 10 * s, c: 'fg', a: 's', f: 'serif', it: true });
+    if (bt.dyn) P.push({ t: 'T', x: cx, y: ly.dyn + 4 * s, s: bt.dyn, size: 11.5 * s, c: 'fg', a: 'm', f: 'serif', it: true, w: 700 });
+    // bfx row: items side by side around cx
+    const fx = [];
+    if (bt.ferm) fx.push({ w: 12, d: (x, y) => { P.push({ t: 'P', d: `M${x - 6 * s} ${y + 3 * s} Q ${x} ${y - 7 * s} ${x + 6 * s} ${y + 3 * s}`, c: 'fg', w: 1.3 }); P.push({ t: 'C', cx: x, cy: y + 1.5 * s, r: 1.4 * s, c: 'fg', fill: true }); } });
+    if (bt.stroke === 'd') fx.push({ w: 10, d: (x, y) => P.push({ t: 'P', d: `M${x - 4 * s} ${y + 4 * s} L ${x - 4 * s} ${y - 4 * s} L ${x + 4 * s} ${y - 4 * s} L ${x + 4 * s} ${y + 4 * s}`, c: 'fg', w: 1.6 }) });
+    if (bt.stroke === 'u') fx.push({ w: 10, d: (x, y) => P.push({ t: 'P', d: `M${x - 4 * s} ${y - 4 * s} L ${x} ${y + 4 * s} L ${x + 4 * s} ${y - 4 * s}`, c: 'fg', w: 1.4 }) });
+    if (bt.rasg) fx.push({ w: 26, d: (x, y) => P.push({ t: 'T', x, y: y + 3.5 * s, s: 'rasg.', size: 9.5 * s, c: 'fg', a: 'm', f: 'serif', it: true, w: 700 }) });
+    if (bt.fade) fx.push({ w: 14, d: (x, y) => P.push({ t: 'P', d: `M${x + 6 * s} ${y - 3.5 * s} L ${x - 6 * s} ${y} L ${x + 6 * s} ${y + 3.5 * s}`, c: 'fg', w: 1.1 }) });
+    if (bt.wb) fx.push({ w: 52, d: (x, y) => P.push({ t: 'T', x, y: y + 3.5 * s, s: 'w/bar ' + (bt.wb.dip ? 'dip ' : '') + half(bt.wb.amt), size: 9 * s, c: 'fg', a: 'm', f: 'serif', it: true, w: 700 }) });
+    rowItems(fx, cx, ly.bfx, s);
+    // articulation row
+    const ar = [], heavy = bt.notes.some(n => n.acc === 2), acc = bt.notes.some(n => n.acc === 1);
+    if (heavy) ar.push({ w: 10, d: (x, y) => P.push({ t: 'P', d: `M${x - 4 * s} ${y + 4 * s} L ${x} ${y - 4 * s} L ${x + 4 * s} ${y + 4 * s}`, c: 'fg', w: 1.6 }) });
+    else if (acc) ar.push({ w: 10, d: (x, y) => P.push({ t: 'P', d: `M${x - 4.5 * s} ${y - 3.5 * s} L ${x + 4.5 * s} ${y} L ${x - 4.5 * s} ${y + 3.5 * s}`, c: 'fg', w: 1.4 }) });
+    if (bt.notes.some(n => n.stac)) ar.push({ w: 6, d: (x, y) => P.push({ t: 'C', cx: x, cy: y, r: 1.7 * s, c: 'fg', fill: true }) });
+    const txt = [bt.notes.some(n => n.tap) && 'T', bt.sp === 's' && 'S', bt.sp === 'p' && 'P', bt.notes.some(n => n.harm === 'a') && 'A.H.'].filter(Boolean);
+    txt.forEach(t => ar.push({ w: t.length * 5.5 + 3, d: (x, y) => P.push({ t: 'T', x, y: y + 3.5 * s, s: t, size: 9 * s, c: 'fg', a: 'm', f: 'num', w: 700 }) }));
+    rowItems(ar, cx, ly.art, s);
+    // strum arrow left of the notes, pointing towards the strings played last
+    if (bt.brush && bt.notes.length) {
+      const ss = bt.notes.map(n => n.s), w = Math.max(...bt.notes.map(n => numW(noteLabel(n)))), x = cx - w / 2 - 5 * s;
+      const yt = p.stT + (Math.min(...ss) - 1) * G - 5 * s, yb = p.stT + (Math.max(...ss) - 1) * G + 5 * s, d = bt.brush === 'd';
+      P.push({ t: 'L', x1: x, y1: yt, x2: x, y2: yb, c: 'fg', w: 1.1 });
+      const hy = d ? yt : yb, k = d ? 1 : -1;
+      P.push({ t: 'P', d: `M${x - 3 * s} ${hy + 5 * s * k} L ${x} ${hy} L ${x + 3 * s} ${hy + 5 * s * k} Z`, c: 'fg', w: 1, fill: true });
+    }
+  }
+  function rowItems(items, cx, y, s) {
+    if (!items.length) return;
+    const tot = items.reduce((a, it) => a + it.w, 0) + (items.length - 1) * 3;
+    let x = cx - tot * s / 2;
+    items.forEach(it => { it.d(x + it.w * s / 2, y); x += (it.w + 3) * s; });
+  }
+  /** chord box: 6 strings (low E left), 4 frets, top at y */
+  function chordBox(P, fr, cx, y, s) {
+    const sw = 4.2 * s, fh = 5.2 * s, x0 = cx - 2.5 * sw, used = fr.filter(f => f > 0), base = used.length && Math.max(...used) > 4 ? Math.min(...used) : 1;
+    for (let i = 0; i < 6; i++) P.push({ t: 'L', x1: x0 + i * sw, y1: y, x2: x0 + i * sw, y2: y + 4 * fh, c: 'fg', w: 0.8 });
+    for (let j = 0; j <= 4; j++) P.push({ t: 'L', x1: x0, y1: y + j * fh, x2: x0 + 5 * sw, y2: y + j * fh, c: 'fg', w: j === 0 && base === 1 ? 2.2 : 0.8 });
+    if (base > 1) P.push({ t: 'T', x: x0 - 3 * s, y: y + fh * 0.9, s: String(base), size: 7 * s, c: 'fg', a: 'e', f: 'num', w: 600 });
+    for (let i = 0; i < 6; i++) {
+      const f = fr[5 - i], x = x0 + i * sw;   // fr[0] = string 1 (high e) → rightmost
+      if (f == null) continue;
+      if (f < 0) P.push({ t: 'T', x, y: y - 1.5 * s, s: '×', size: 6.5 * s, c: 'fg', a: 'm', f: 'num' });
+      else if (f === 0) P.push({ t: 'C', cx: x, cy: y - 3 * s, r: 1.5 * s, c: 'fg', w: 0.8 });
+      else P.push({ t: 'C', cx: x, cy: y + (f - base + 0.5) * fh, r: 1.9 * s, c: 'fg', fill: true });
+    }
   }
   function drawBend(P, n, p, y, w, s, G) {
-    const lab = T.BEND_TXT[n.bend.amt] || String(n.bend.amt), top = p.stT - 22 * s, x0 = p.cx + w / 2;
+    const lab = T.BEND_TXT[n.bend.amt] || String(n.bend.amt), top = p.ly.bend + 4 * s, x0 = p.cx + w / 2;
     const head = (x, yy, dn) => P.push({ t: 'P', d: `M${x - 3 * s} ${yy + (dn ? -5 : 5) * s} L ${x} ${yy} L ${x + 3 * s} ${yy + (dn ? -5 : 5) * s} Z`, c: 'fg', w: 1, fill: true });
     const pre = n.bend.type.startsWith('pb'), rel = n.bend.type.endsWith('r');
     let px;
@@ -346,5 +469,5 @@
   }
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-  root.FFTabView = { layout, toSVG, draw, noteLabel, splitLines, shiftLine };
+  root.FFTabView = { layout, toSVG, draw, noteLabel, splitLines, shiftLine, DYN_SET };
 })(window);

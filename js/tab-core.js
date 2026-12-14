@@ -4,11 +4,16 @@
    block = { id, collapsed, perLine?, lines?:[bars per system], bars:[bar], phrases:[{a:beatId, b:beatId}],
              harm?:{ bars:[bar], phrases:[] } }   harm = second line played together (harmony); same bar count,
              its bars only hold beats — time signature / repeats / endings always come from the main bars
-   bar   = { ts?:[num,den], rs?:true (repeat open), re?:2.. (repeat close, times played), alt?:[1,2..] (ending numbers), beats:[beat] }
+   bar   = { ts?:[num,den], rs?:true (repeat open), re?:2.. (repeat close, times played), alt?:[1,2..] (ending numbers),
+             tempo?:bpm, dbl?:true (double bar line at the end), pickup?:true (first bar only, may be short), mark?:'section name', beats:[beat] }
            ts only where the time signature changes
-   beat  = { id, dur:1|2|4|8|16|32, dot:0|1, tup:0|3, pm?, ring?, notes:[note] }   notes:[] = rest
-   note  = { s:1..6 (1 = high e), f:fret, hp?, sl?, slIn?:'u'|'d', bend?:{amt:.5|1|1.5|2, type:'b'|'br'|'pb'|'pbr'},
-             vib?, ghost?, dead?, harm?, tap?, tie? }
+   beat  = { id, dur:1|2|4|8|16|32|64, dot:0|1|2, tup:0|3|5|6|7|9|10|11|12|13, pm?, ring?, notes:[note],
+             ferm?, stroke?:'d'|'u' (pick down ⊓ / up V), brush?:'d'|'u' (strum arrow), rasg?, fade?, sp?:'s'|'p' (slap / pop),
+             trem?:8|16|32 (tremolo picking), wb?:{amt:tones like bends (<0 = down), dip?:true} (whammy bar),
+             dyn?:'ppp'..'fff', hair?:'cr'|'dim' (crescendo / diminuendo, runs), text?:'…', chord?:{name, frets?:[6 frets, s1..s6, -1 = muted]} }
+   note  = { s:1..6 (1 = high e), f:fret, hp?, sl?:true|'l' (shift / legato slide), slIn?:'u'|'d' (from below / above), slOut?:'d'|'u',
+             bend?:{amt:.5|1|1.5|2, type:'b'|'br'|'pb'|'pbr'}, vib?:true|'w' (wide), ghost?, dead?, harm?:true|'a' (natural / artificial),
+             tap?, tie?, acc?:1|2 (accent / heavy accent), stac?, trill?:fret, grace?:{f, l?:'h'|'s'} (before the beat, linked by H/P or slide) }
    hp = hammer-on/pull-off to the next note on the same string (H or P is read from the fret direction)
    sl = slide to the next note on the same string, tie = tied from the previous note on the same string */
 (function (root) {
@@ -41,13 +46,14 @@
   const mkBlock = () => ({ id: id(), collapsed: false, bars: [{ ts: null, beats: [mkBeat(4)] }], phrases: [] });
 
   /** length of a beat in quarter notes */
-  function beatLen(b) { let q = 4 / b.dur; if (b.dot) q *= 1.5; if (b.tup === 3) q *= 2 / 3; return q; }
+  const TUP = { 3: 2, 5: 4, 6: 4, 7: 4, 9: 8, 10: 8, 11: 8, 12: 8, 13: 8 };   // n notes in the time of TUP[n]
+  function beatLen(b) { let q = 4 / b.dur; if (b.dot === 2) q *= 1.75; else if (b.dot) q *= 1.5; if (TUP[b.tup]) q *= TUP[b.tup] / b.tup; return q; }
   /** how full each bar is, in quarter notes: [{ have, need }] — have !== need means the bar is short or too long */
   function barFill(block, songTime, meta = block) {
     const sigs = barSigs(meta, songTime);
-    return block.bars.map((bar, i) => ({ have: bar.beats.reduce((a, b) => a + beatLen(b), 0), need: sigs[i][0] * 4 / sigs[i][1] }));
+    return block.bars.map((bar, i) => ({ have: bar.beats.reduce((a, b) => a + beatLen(b), 0), need: sigs[i][0] * 4 / sigs[i][1], pickup: !i && !!(meta.bars[0] && meta.bars[0].pickup) }));
   }
-  const barOk = f => Math.abs(f.have - f.need) < 1e-6;
+  const barOk = f => Math.abs(f.have - f.need) < 1e-6 || (f.pickup && f.have > 0 && f.have < f.need);
   /** a bar of rests filling the time signature: quarter rests (dotted-eighth meters get eighths) */
   function restBar(sig) { const [nu, de] = sig, d = de >= 8 ? de : 4, n = Math.max(1, Math.round(nu * d / de)); return { ts: null, beats: Array.from({ length: n }, () => mkBeat(d)) }; }
   /** keep harm.bars the same length as the main bars */
@@ -90,14 +96,26 @@
 
   /* ---------------- transpose ---------------- */
   /** Transpose a whole block by n semitones. Returns a new block (input untouched) and a list of warnings. */
-  function transposeBlock(block, n, tuning) {
+  function transposeBlock(block, n, tuning, chordFn) {
     const out = clone(block), warn = [];
     if (!n) return { block: out, warn };
+    for (const v of [out, out.harm]) if (v) v.bars.forEach(bar => bar.beats.forEach(bt => {
+      if (!bt.chord) return;
+      if (chordFn) bt.chord.name = chordFn(bt.chord.name);
+      const fr = bt.chord.frets;   // diagram shifted when it stays on the neck, else dropped (name only)
+      if (fr) { if (fr.every(f => f < 0 || (f + n >= 0 && f + n <= MAX_FRET))) bt.chord.frets = fr.map(f => (f < 0 ? f : f + n)); else delete bt.chord.frets; }
+    }));
     for (const g of phraseGroups(out)) relocatePhrase(g, n, tuning, warn);
     if (out.harm) for (const g of phraseGroups({ bars: out.harm.bars, phrases: out.harm.phrases || [] })) relocatePhrase(g, n, tuning, warn);
     return { block: out, warn };
   }
   function relocatePhrase(beats, n, tuning, warn) {
+    const rel = [];
+    beats.forEach(bt => bt.notes.forEach(nt => { if (nt.grace) rel.push([nt, 'g', nt.grace.f - nt.f]); if (nt.trill != null) rel.push([nt, 't', nt.trill - nt.f]); }));
+    relocateNotes(beats, n, tuning, warn);
+    rel.forEach(([nt, k, d]) => { const f = Math.max(0, nt.f + d); if (k === 'g') nt.grace.f = f; else nt.trill = f; });
+  }
+  function relocateNotes(beats, n, tuning, warn) {
     const notes = [];
     beats.forEach((bt, bi) => bt.notes.forEach(nt => { if (!nt.dead) notes.push({ nt, bi, p: openPitch(tuning, nt.s) + nt.f + n }); }));
     if (!notes.length) return;
@@ -240,7 +258,7 @@
     return t;
   }
 
-  const api = { MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, restBar, syncHarm, flatBeats, barSigs, parseTime,
+  const api = { TUP, MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, restBar, syncHarm, flatBeats, barSigs, parseTime,
     phraseGroups, phraseAt, transposeBlock, parseAscii, toAscii, noteText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FFTab = api;
 })(typeof window !== 'undefined' ? window : globalThis);

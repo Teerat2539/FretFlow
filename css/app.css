@@ -13,7 +13,7 @@
   --text:#2B2B2B; --muted:#6B6457; --dim:#9A9384;
   --accent:#1F4E79; --accent-bg:#E1E9F1; --on-accent:#ffffff; --chord:#C0392B; --chord-bg:#F5DCD5; --chord-line:#C0392B; --on-chord:#ffffff;
   --danger:#B42318; --ok:#2E7D32; --sel:#D5E1EC; --tx:#1F4E79; --tx-bg:#E1E9F1;
-  --tab-fg:#2B2B2B; --tab-num:#1F4E79; --tab-num2:#9B1C1C; --tab-line:#A39A88; --tab-bg:var(--bg); --shadow:rgba(60,45,20,.14);
+  --tab-fg:#2B2B2B; --tab-num:#1F4E79; --tab-num2:#9B1C1C; --tab-line:#A39A88; --tab-bg:var(--bg); --shadow:rgba(60,45,20,.14); --pal-btn:#ECE6DA; --pal-hover:#E1D9C9; --pal-on:#F6C96B;
   color-scheme:light;
   --mono:'JetBrains Mono',Consolas,'Courier New',monospace;
   --thai:'Sarabun','Noto Sans Thai','Leelawadee UI',Thonburi,Tahoma,sans-serif;
@@ -23,13 +23,13 @@ html[data-theme=dark]{--bg:#000000; --surface:#111111; --panel:#0A0A0A; --panel2
   --text:#FFFFFF; --muted:#A9A9A9; --dim:#6E6E6E;
   --accent:#9BE7FF; --accent-bg:#0D2A33; --on-accent:#000000; --chord:#FFD60A; --chord-bg:#3A3000; --chord-line:#FFD60A; --on-chord:#000000;
   --danger:#FF6B6B; --ok:#5BD06B; --sel:#123544; --tx:#9BE7FF; --tx-bg:#0D2A33;
-  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-num2:#FF8A80; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6);
+  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-num2:#FF8A80; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6); --pal-btn:#222; --pal-hover:#2E2E2E; --pal-on:#F6C96B;
   color-scheme:dark;}
 @media (prefers-color-scheme:dark){html[data-theme=system]{--bg:#000000; --surface:#111111; --panel:#0A0A0A; --panel2:#1C1C1C; --line:#2A2A2A; --line2:#3B3B3B;
   --text:#FFFFFF; --muted:#A9A9A9; --dim:#6E6E6E;
   --accent:#9BE7FF; --accent-bg:#0D2A33; --on-accent:#000000; --chord:#FFD60A; --chord-bg:#3A3000; --chord-line:#FFD60A; --on-chord:#000000;
   --danger:#FF6B6B; --ok:#5BD06B; --sel:#123544; --tx:#9BE7FF; --tx-bg:#0D2A33;
-  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-num2:#FF8A80; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6);
+  --tab-fg:#FFFFFF; --tab-num:#9BE7FF; --tab-num2:#FF8A80; --tab-line:#5C5C5C; --shadow:rgba(0,0,0,.6); --pal-btn:#222; --pal-hover:#2E2E2E; --pal-on:#F6C96B;
   color-scheme:dark;}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--thai);-webkit-text-size-adjust:100%}
@@ -456,9 +456,22 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .te-pal{position:fixed;z-index:120;max-width:min(560px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:var(--surface);border:1px solid var(--line2);border-radius:14px;box-shadow:0 16px 40px var(--shadow);padding:8px}
 .te-pal[hidden]{display:none}
 .te-g{padding:6px 2px}.te-g+.te-g{border-top:1px solid var(--line)}
-.te-pal .te-row{gap:4px}
-.te-pal .bb{height:36px;min-width:38px;padding:0 8px;font-size:13px}
-.te-pal .bb.on{background:var(--chord);border-color:var(--chord);color:var(--on-chord)}
+.te-pal{max-width:min(620px,calc(100vw - 16px));padding:10px 12px}
+.te-pal .te-row{gap:6px}.te-pal .te-row+.te-row{margin-top:6px}
+.te-pal .te-g{padding:9px 0}
+.te-pal .bb{height:44px;width:48px;min-width:0;padding:0;border:0;border-radius:9px;background:var(--pal-btn);color:var(--tab-fg);font-size:13px}
+.te-pal .bb:hover{background:var(--pal-hover)}
+.te-pal .bb.on{background:var(--pal-on);color:#1d1d1f}
+.te-pal .bb.txt{width:auto;min-width:48px;padding:0 10px;font-weight:600}
+.te-pal .bb svg{display:block}
+.te-pal .split{display:inline-flex;gap:1px}
+.te-pal .split>.bb:first-child{border-radius:9px 0 0 9px}
+.te-pal .bb.more{width:20px;border-radius:0 9px 9px 0;font-size:16px;font-weight:700}
+.te-pal .te-sub{background:var(--panel);border-radius:10px;padding:6px;margin:6px 0 0}
+.te-pal .bsep{height:34px}
+.tx{font:800 12px/1.05 'Helvetica Neue',Helvetica,Arial,sans-serif;letter-spacing:-.2px;text-align:center}
+.tx.it{font-style:italic}.tx.serif,.serif{font-family:Georgia,'Times New Roman',serif}.tx.big{font-size:19px}
+.tx.two{font-size:11px;line-height:1}.tx.sm{font-size:9.5px}
 .te-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .te-row .bb{height:40px;min-width:42px}
 .te-row .bb svg{display:block}
