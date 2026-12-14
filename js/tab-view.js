@@ -173,7 +173,7 @@
     // transpose warnings (octave moved / stretched phrase)
     (opts.warn || []).forEach(wn => { const p = beatPos.get(wn.beat); if (!p) return; P.push({ t: 'T', x: p.x0 + 2 * s, y: p.stT - 14 * s, s: wn.kind === 'octave' ? (wn.oct > 0 ? '8va' : '8vb') : '⚠', size: 9 * s, c: 'acc', a: 's', f: 'serif', it: true, w: 700 }); });
 
-    return { prims: P, width: Math.ceil(maxX) + 2, height: Math.ceil(yAcc), hits, G, PH, beatPos, systems, voices: voices.length, scale: s };
+    return { prims: P, width: Math.ceil(maxX) + 2, height: Math.ceil(yAcc), hits, G, PH, beatPos, barPos, systems, voices: voices.length, scale: s };
   }
 
   /** notes, technique marks, rhythm and spans of one line */

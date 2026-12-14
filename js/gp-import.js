@@ -1,5 +1,5 @@
 /* FretFlow — Guitar Pro import (computer only). Loads vendor/alphaTab.min.js on first use (MPL-2.0),
-   reads .gp / .gpx / .gp3 / .gp4 / .gp5, then: pick a track → pick a bar range → one tab block.
+   reads .gp / .gpx / .gp3 / .gp4 / .gp5, then: pick a track → cover the bars on the drawn tab → one tab block.
    alphaTab numbers strings from the lowest (1) up; FretFlow uses 1 = high e. */
 (function (root) {
   'use strict';
@@ -97,41 +97,78 @@
     return block;
   }
 
+  /** the whole track is drawn; long-press a bar and drag to cover the bars to import (mouse: press and drag) */
   function dialog(score, onOk, file) {
     const tracks = score.tracks.map((t, i) => ({ i, name: t.name || ('Track ' + (i + 1)), staff: t.staves[0] })).filter(t => t.staff && t.staff.isStringed !== false && t.staff.tuning && t.staff.tuning.length === 6);
     if (!tracks.length) { (root.FFToast || alert)('ไม่พบแทร็กกีตาร์ 6 สายในไฟล์นี้'); return; }
     const total = score.masterBars.length;
-    const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="dlg sm">
+    const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="dlg wide gp-dlg">
       <h3>นำเข้า Guitar Pro</h3><p class="sub">${file ? '📄 ' + esc(file.name) + ' · ' : ''}${esc(score.title || '')}${score.artist ? ' · ' + esc(score.artist) : ''} · ${total} ห้อง
         ${file && file.stored ? '<button class="mini" data-new>เปลี่ยนไฟล์</button>' : ''}</p>
       <div class="find-grid"><label>แทร็ก (ไลน์หลัก)</label><select class="inp" id="gp-tr">${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
-      <label>ไลน์ประสาน</label><select class="inp" id="gp-h"><option value="">ไม่มี</option>${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select>
-      <label>จากห้อง</label><input class="inp" id="gp-a" type="number" min="1" max="${total}" value="1">
-      <label>ถึงห้อง</label><input class="inp" id="gp-b" type="number" min="1" max="${total}" value="${Math.min(total, 8)}">
-      <label>จำนวนห้อง</label><input class="inp" id="gp-n" type="number" min="1" max="${total}" value="${Math.min(total, 8)}"></div>
-      <p class="sub">แทปที่ได้จะเป็น 1 บล็อกใต้ท่อนที่เลือกไว้ แก้ไขต่อได้ในตาราง · ไฟล์นี้เก็บไว้กับเพลงแล้ว ครั้งหน้าแค่ใส่เลขห้อง</p>
-      <div class="dlg-actions"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>นำเข้า</button></div></div>`;
+      <label>ไลน์ประสาน</label><select class="inp" id="gp-h"><option value="">ไม่มี</option>${tracks.map(t => `<option value="${t.i}">${esc(t.name)}</option>`).join('')}</select></div>
+      <div class="gp-sum" id="gp-sum"></div>
+      <div class="gp-view" id="gp-view"><div class="tabsheet" id="gp-sheet"></div></div>
+      <div class="dlg-actions"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok disabled>นำเข้า</button></div></div>`;
     document.body.appendChild(m);
-    // ถึงห้อง ↔ จำนวนห้อง follow each other; changing จากห้อง keeps the count
-    const ia = m.querySelector('#gp-a'), ib = m.querySelector('#gp-b'), inn = m.querySelector('#gp-n');
-    m.addEventListener('input', e => {
-      const a = +ia.value, b = +ib.value, n = +inn.value;
-      if (!a) return;
-      if (e.target === ib && b) inn.value = Math.max(1, b - a + 1);
-      else if ((e.target === inn || e.target === ia) && n) ib.value = Math.min(total, a + n - 1);
+    const view = m.querySelector('#gp-view'), sheet = m.querySelector('#gp-sheet'), sum = m.querySelector('#gp-sum'), ok = m.querySelector('[data-ok]');
+    let L = null, a = -1, b = -1;   // selected bars, 0-based
+    function draw() {
+      const blk = toBlock(score, score.tracks[+m.querySelector('#gp-tr').value].staves[0], 1, total);
+      L = root.FFTabView.layout(blk, { width: Math.max(300, view.clientWidth - 16), scale: 0.85 });
+      sheet.style.width = L.width + 'px';
+      sheet.innerHTML = root.FFTabView.toSVG(L) + '<div id="gp-hl"></div>';
+      mark();
+    }
+    function mark() {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      sheet.querySelector('#gp-hl').innerHTML = a < 0 ? '' : L.barPos.slice(lo, hi + 1).map(p => { const sy = L.systems[p.li]; return `<div class="gp-sel" style="left:${p.x0}px;top:${sy.top}px;width:${p.x1 - p.x0}px;height:${(L.systems[p.li + 1] ? L.systems[p.li + 1].top - 6 : sy.stB + 40) - sy.top}px"></div>`; }).join('');
+      sum.innerHTML = a < 0 ? 'กดค้างที่ห้องแรกแล้วลากไปห้องสุดท้ายที่จะเอาเข้ามา' : `เลือก <b>ห้อง ${lo + 1}–${hi + 1}</b> · ${hi - lo + 1} ห้อง`;
+      ok.disabled = a < 0;
+    }
+    /** bar under a point on the sheet: the system whose rows contain y, then the bar whose x-span is nearest */
+    function barAt(cx, cy) {
+      const r = sheet.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+      let li = 0; L.systems.forEach((sy, k) => { if (y >= sy.top - 8) li = k; });
+      let best = -1, bd = Infinity;
+      L.barPos.forEach((p, bi) => { if (!p || p.li !== li) return; const d = x < p.x0 ? p.x0 - x : x > p.x1 ? x - p.x1 : 0; if (d < bd) { bd = d; best = bi; } });
+      return best;
+    }
+    // press: touch waits for a long press (a plain swipe still scrolls), mouse starts at once
+    let press = null, auto = 0, last = null;
+    const stop = () => { if (press) clearTimeout(press.t); press = null; cancelAnimationFrame(auto); auto = 0; };
+    function begin(x, y) { const bi = barAt(x, y); if (bi < 0) return stop(); press.on = true; a = b = bi; mark(); if (navigator.vibrate) navigator.vibrate(10); auto = requestAnimationFrame(scrollLoop); }
+    function scrollLoop() {   // near the top / bottom edge while covering → scroll, keep extending
+      if (!press || !press.on || !last) return;
+      const r = view.getBoundingClientRect(), e = 40, d = last.y < r.top + e ? -(r.top + e - last.y) : last.y > r.bottom - e ? last.y - (r.bottom - e) : 0;
+      if (d) { view.scrollTop += Math.max(-24, Math.min(24, d / 2)); const bi = barAt(last.x, last.y); if (bi >= 0 && bi !== b) { b = bi; mark(); } }
+      auto = requestAnimationFrame(scrollLoop);
+    }
+    view.addEventListener('pointerdown', e => {
+      if (e.button) return; stop(); last = { x: e.clientX, y: e.clientY };
+      press = { x: e.clientX, y: e.clientY, on: false };
+      if (e.pointerType === 'mouse') { e.preventDefault(); begin(e.clientX, e.clientY); }
+      else press.t = setTimeout(() => begin(last.x, last.y), 350);
     });
-    inn.addEventListener('change', () => { if (+ia.value && +ib.value) inn.value = Math.max(1, ib.value - ia.value + 1); });   // past the last bar → show the real count
+    view.addEventListener('pointermove', e => {
+      if (!press) return; last = { x: e.clientX, y: e.clientY };
+      if (!press.on) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) stop(); return; }
+      const bi = barAt(e.clientX, e.clientY); if (bi >= 0 && bi !== b) { b = bi; mark(); }
+    });
+    view.addEventListener('touchmove', e => { if (press && press.on) e.preventDefault(); }, { passive: false });   // covering, not scrolling
+    ['pointerup', 'pointercancel'].forEach(t => view.addEventListener(t, stop));
+    view.addEventListener('contextmenu', e => e.preventDefault());
+    m.querySelector('#gp-tr').addEventListener('change', draw);
     m.addEventListener('click', e => {
       if (e.target.closest('[data-x]')) return m.remove();
       if (e.target.closest('[data-new]')) { m.remove(); return file.repick(); }
-      if (!e.target.closest('[data-ok]')) return;
-      const t = score.tracks[+m.querySelector('#gp-tr').value].staves[0];
-      let a = Math.max(1, Math.min(total, +m.querySelector('#gp-a').value || 1)), b = Math.max(1, Math.min(total, +m.querySelector('#gp-b').value || a));
-      if (a > b) [a, b] = [b, a];
-      const hv = m.querySelector('#gp-h').value, blk = toBlock(score, t, a, b);
-      if (hv !== '') blk.harm = { bars: toBlock(score, score.tracks[+hv].staves[0], a, b).bars.map(x => ({ ts: null, beats: x.beats })), phrases: [] };
+      if (!e.target.closest('[data-ok]') || a < 0) return;
+      const t = score.tracks[+m.querySelector('#gp-tr').value].staves[0], lo = Math.min(a, b) + 1, hi = Math.max(a, b) + 1;
+      const hv = m.querySelector('#gp-h').value, blk = toBlock(score, t, lo, hi);
+      if (hv !== '') blk.harm = { bars: toBlock(score, score.tracks[+hv].staves[0], lo, hi).bars.map(x => ({ ts: null, beats: x.beats })), phrases: [] };
       m.remove(); onOk(blk);
     });
+    draw();
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
