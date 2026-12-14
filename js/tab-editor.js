@@ -65,6 +65,9 @@
           <button class="bb" data-te="split" data-tip="ขึ้นห้องใหม่หลังจังหวะนี้">| ห้องใหม่</button>
           <button class="bb" data-te="merge" data-tip="รวมกับห้องถัดไป">รวมห้อง</button>
           <button class="bb" data-te="ts" data-tip="อัตราจังหวะของห้องนี้">4/4</button>
+          <button class="bb" data-te="rs" data-tip="Repeat Open|เริ่มท่อนวนซ้ำที่ห้องนี้">|:</button>
+          <button class="bb" data-te="re" data-tip="Repeat Close|จบท่อนวนซ้ำที่ห้องนี้ ใส่จำนวนรอบได้">:|</button>
+          <button class="bb" data-te="alt" data-tip="Alternate ending|ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)">ตอนจบ</button>
           <span class="bsep"></span>
           <button class="bb" data-te="selmode" data-tip="คลุมช่วง|แตะจังหวะแรก กดปุ่มนี้ แล้วเลื่อน/แตะจังหวะสุดท้าย">คลุมช่วง</button>
           <button class="bb" data-te="phrase" data-tip="กำหนดช่วงที่คลุมเป็น 1 วลี|ใช้คำนวณย้ายสายตอน Transpose">กำหนดเป็นวลี</button>
@@ -110,6 +113,10 @@
     $('[data-te="phrase"]').disabled = st.anchor == null;
     $('[data-te="unphrase"]').disabled = !T.phraseAt(st.block, b.id);
     const sig = T.barSigs(st.block, st.opts.time)[cb.bar]; $('[data-te="ts"]').textContent = sig.join('/');
+    const bar = st.block.bars[cb.bar];
+    $('[data-te="rs"]').classList.toggle('on', !!bar.rs);
+    $('[data-te="re"]').classList.toggle('on', !!bar.re); $('[data-te="re"]').textContent = bar.re > 2 ? ':| x' + bar.re : ':|';
+    $('[data-te="alt"]').classList.toggle('on', !!(bar.alt && bar.alt.length)); $('[data-te="alt"]').textContent = bar.alt && bar.alt.length ? 'ตอนจบ ' + bar.alt.map(n => n + '.').join(' ') : 'ตอนจบ';
     $('[data-te="undo"]').disabled = !st.undo.length; $('[data-te="redo"]').disabled = !st.redo.length;
     renderBend(n);
     const lab = T.STRING_LABELS[T.tuningName(st.opts.tuning)][st.cur.s - 1];
@@ -166,10 +173,28 @@
     },
     split: () => change(() => {
       const { bar, k, bi } = locate(st.cur.i), rest = bar.beats.splice(k + 1);
-      st.block.bars.splice(bi + 1, 0, { ts: null, beats: rest.length ? rest : [T.mkBeat(4)] });
+      const nb = { ts: null, beats: rest.length ? rest : [T.mkBeat(4)] };
+      if (bar.re) { nb.re = bar.re; delete bar.re; }   // the repeat close stays at the end of the passage
+      if (bar.alt) nb.alt = bar.alt.slice();
+      st.block.bars.splice(bi + 1, 0, nb);
       st.cur.i++;
     }),
-    merge: () => change(() => { const { bar, bi } = locate(st.cur.i), nx = st.block.bars[bi + 1]; if (!nx) return; bar.beats.push(...nx.beats); st.block.bars.splice(bi + 1, 1); }),
+    merge: () => change(() => { const { bar, bi } = locate(st.cur.i), nx = st.block.bars[bi + 1]; if (!nx) return; bar.beats.push(...nx.beats); if (nx.re) bar.re = nx.re; st.block.bars.splice(bi + 1, 1); }),
+    rs: () => change(() => { const { bar } = locate(st.cur.i); if (bar.rs) delete bar.rs; else bar.rs = true; }),
+    re: () => {
+      const { bar, bi } = locate(st.cur.i);
+      const v = prompt('Repeat Close ห้องที่ ' + (bi + 1) + ' — เล่นทั้งหมดกี่รอบ? (2 ขึ้นไป, เว้นว่าง = เอาออก)', bar.re || 2); if (v == null) return;
+      const n = parseInt(v, 10); if (v.trim() && !(n >= 2 && n <= 99)) return alert('ใส่ตัวเลข 2–99');
+      change(() => { if (v.trim()) bar.re = n; else delete bar.re; });
+    },
+    alt: () => {
+      const { bar } = locate(st.cur.i), r = selRange(), f = flat();
+      const bis = r ? [...new Set(f.slice(r[0], r[1] + 1).map(x => x.bar))] : [f[st.cur.i].bar];
+      const v = prompt('ตอนจบที่ (เช่น 1 หรือ 1,2 · เว้นว่าง = เอาออก)' + (bis.length > 1 ? ' — ใช้กับ ' + bis.length + ' ห้องที่คลุมไว้' : ''), (bar.alt || []).join(',')); if (v == null) return;
+      const nums = [...new Set((v.match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= 99))].sort((a, b) => a - b);
+      if (v.trim() && !nums.length) return alert('ใส่ตัวเลข เช่น 1 หรือ 1,2');
+      change(() => { bis.forEach(i => { const b = st.block.bars[i]; if (nums.length) b.alt = nums; else delete b.alt; }); st.anchor = null; });
+    },
     ts: () => {
       const { bar, bi } = locate(st.cur.i), cur = T.barSigs(st.block, st.opts.time)[bi].join('/');
       const v = prompt('อัตราจังหวะของห้องที่ ' + (bi + 1) + ' (เช่น 4/4, 3/4, 6/8)', cur); if (v == null) return;

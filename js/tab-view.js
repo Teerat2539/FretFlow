@@ -15,7 +15,8 @@
   }
   function noteLabel(n) { let t = n.dead ? 'x' : String(n.f); if (n.harm) t = '<' + t + '>'; if (n.ghost) t = '(' + t + ')'; return t; }
 
-  /** opts: { width, scale, time (song time sig), phrases:bool, cursor:{beat, s}, sel:[beatIdA, beatIdB], warn:[] } */
+  /** opts: { width, scale, time (song time sig), phrases:bool, cursor:{beat, s}, sel:[beatIdA, beatIdB], warn:[] }
+      block.perLine (default 4) bars per system; a system wider than `width` shrinks the whole block to fit */
   function layout(block, opts = {}) {
     const s = opts.scale || 1, W = Math.max(200, opts.width || 700);
     const G = 12.5 * s, R = 36 * s, GAP = 14 * s, PH = opts.phrases ? 12 * s : 0;
@@ -25,19 +26,20 @@
     // bar widths
     const bars = block.bars.map((bar, bi) => {
       const showTs = bi === 0 || !!bar.ts;
-      const pre = (showTs ? 26 * s : 0) + 12 * s;
+      const pre = (showTs ? 26 * s : 0) + 12 * s + (bar.rs ? 10 * s : 0);
       const ws = bar.beats.map(b => beatW(b, s));
-      return { bar, bi, showTs, pre, ws, nat: pre + ws.reduce((a, b) => a + b, 0) + 6 * s };
+      return { bar, bi, showTs, pre, ws, nat: pre + ws.reduce((a, b) => a + b, 0) + 6 * s + (bar.re ? 12 * s : 0) };
     });
-    // wrap into systems
-    const lines = []; let cur = [], used = 0;
-    for (const b of bars) {
-      if (cur.length && used + b.nat > W) { lines.push(cur); cur = []; used = 0; }
-      cur.push(b); used += b.nat;
-    }
-    if (cur.length) lines.push(cur);
+    // fixed bars per system
+    const per = Math.max(1, Math.min(8, block.perLine || 4)), lines = [];
+    for (let i = 0; i < bars.length; i += per) lines.push(bars.slice(i, i + per));
+    const natOf = ln => ln.reduce((a, b) => a + b.nat, 0);
+    const widest = Math.max(...lines.map(natOf));
+    // shortcut: never smaller than half size; below that the block scrolls sideways instead
+    if (widest > W && !opts._fit) return layout(block, Object.assign({}, opts, { scale: s * Math.max(0.5, W / widest), _fit: true }));
     const tops = []; let yAcc = 0;
-    const lineA = lines.map(ln => (tall(ln) ? 52 : 24) * s);
+    const hasAlt = ln => ln.some(b => b.bar.alt && b.bar.alt.length);
+    const lineA = lines.map(ln => ((tall(ln) ? 52 : 24) + (hasAlt(ln) ? 16 : 0)) * s);
     lines.forEach((ln, li) => { tops.push(yAcc); yAcc += PH + lineA[li] + 5 * G + R + GAP; });
     const P = [], hits = [], beatPos = new Map(); let maxX = 0;
     const flat = T.flatBeats(block);
@@ -45,17 +47,21 @@
     let selA = -1, selB = -1;
     if (opts.sel) { selA = flatIdx.get(opts.sel[0]); selB = flatIdx.get(opts.sel[1]); if (selA > selB) [selA, selB] = [selB, selA]; }
 
+    let prevK = 1; const barPos = [];
     lines.forEach((ln, li) => {
       const top = tops[li], sysH = PH + lineA[li] + 5 * G + R + GAP, stT = top + PH + lineA[li], stB = stT + 5 * G, rhY = stB + R - 8 * s;
-      const nat = ln.reduce((a, b) => a + b.nat, 0);
-      const last = li === lines.length - 1;
-      const k = nat < W && !(last && nat < W * 0.72) ? W / nat : (nat > W ? W / nat : 1);
+      const nat = natOf(ln);
+      // full systems fill the width; a short last system keeps the bar spacing of the one above
+      let k = W / nat;
+      if (ln.length < per) k = Math.min(k, li ? prevK : 1);
+      prevK = k;
       let x = 0;
       for (let st = 1; st <= 6; st++) P.push({ t: 'L', x1: 0, y1: stT + (st - 1) * G, x2: nat * k, y2: stT + (st - 1) * G, c: 'muted', w: 1 });
       ln.forEach(b => {
         P.push({ t: 'L', x1: x, y1: stT, x2: x, y2: stB, c: 'fg', w: 1.3 });
         P.push({ t: 'T', x: x + 2 * s, y: stT - 14 * s, s: String(b.bi + 1), size: 9 * s, c: 'muted', a: 's', f: 'num' });
-        let bx = x + 6 * s * k;
+        if (b.bar.rs) repeatSign(P, x, stT, G, s, 1);
+        let bx = x + (6 + (b.bar.rs ? 10 : 0)) * s * k;
         if (b.showTs) {
           const [nu, de] = sigs[b.bi];
           P.push({ t: 'T', x: bx + 9 * s, y: stT + 2.3 * G, s: String(nu), size: 2.3 * G, c: 'fg', a: 'm', f: 'serif', w: 700 });
@@ -69,10 +75,27 @@
           hits.push({ id: bt.id, bar: b.bi, k: j, x0: bx, x1: bx + w, cx, top, bottom: top + sysH, stT, G });
           bx += w;
         });
-        x += b.nat * k;
+        const xe = x + b.nat * k;
+        if (b.bar.re) { repeatSign(P, xe, stT, G, s, -1); if (b.bar.re > 2) P.push({ t: 'T', x: xe - 2 * s, y: stT - 14 * s, s: 'x' + b.bar.re, size: 10 * s, c: 'fg', a: 'e', f: 'num', w: 700 }); }
+        barPos[b.bi] = { x0: x, x1: xe, li, y: stT - lineA[li] + 8 * s };
+        x = xe;
       });
       P.push({ t: 'L', x1: x, y1: stT, x2: x, y2: stB, c: 'fg', w: 1.3 });
       maxX = Math.max(maxX, x);
+    });
+
+    // alternate endings: consecutive bars with the same numbers share one bracket
+    block.bars.forEach((bar, bi) => {
+      if (!bar.alt || !bar.alt.length) return;
+      const key = bar.alt.join(','), prev = block.bars[bi - 1], p = barPos[bi];
+      const first = !(prev && prev.alt && prev.alt.join(',') === key);
+      const cont = !first && barPos[bi - 1].li === p.li;
+      const x0 = cont ? barPos[bi - 1].x1 : p.x0 + 2 * s;
+      P.push({ t: 'L', x1: x0, y1: p.y, x2: p.x1 - 4 * s, y2: p.y, c: 'fg', w: 1.1 });
+      if (first) {
+        P.push({ t: 'L', x1: x0, y1: p.y, x2: x0, y2: p.y + 11 * s, c: 'fg', w: 1.1 });
+        P.push({ t: 'T', x: x0 + 4 * s, y: p.y + 10 * s, s: bar.alt.map(n => n + '.').join(' '), size: 9.5 * s, c: 'fg', a: 's', f: 'num', w: 700 });
+      }
     });
 
     // selection / cursor under everything else
@@ -169,6 +192,12 @@
     return { prims: P, width: Math.ceil(maxX) + 2, height: Math.ceil(yAcc), hits, G, PH, beatPos, scale: s };
   }
 
+  /** repeat sign at bar line x: dir 1 = open |: , dir -1 = close :| */
+  function repeatSign(P, x, stT, G, s, dir) {
+    P.push({ t: 'L', x1: x + dir * 1.5 * s, y1: stT, x2: x + dir * 1.5 * s, y2: stT + 5 * G, c: 'fg', w: 3 * s });
+    P.push({ t: 'L', x1: x + dir * 5 * s, y1: stT, x2: x + dir * 5 * s, y2: stT + 5 * G, c: 'fg', w: 1 });
+    for (const yy of [1.5, 3.5]) P.push({ t: 'C', cx: x + dir * 8.5 * s, cy: stT + yy * G, r: 1.9 * s, c: 'fg', fill: true });
+  }
   function drawGroup(P, group, pos, s) {
     if (!group.length) return;
     const ps = group.map(b => pos.get(b.id));

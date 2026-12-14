@@ -727,7 +727,7 @@ function secHTML(si, dname) {
     h += '</div>';
     const ew = Math.max(300, Math.min(1100, edscroll.clientWidth - 70));
     (s.tabs || []).forEach((b, k) => {
-      h += `<div class="etab${b.collapsed ? ' shut' : ''}"><div class="etab-h"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${s.tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button><span class="sp"></span>` +
+      h += `<div class="etab${b.collapsed ? ' shut' : ''}"><div class="etab-h"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${s.tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button>${b.collapsed ? '' : perLineHTML(si, b)}<span class="sp"></span>` +
         `<button class="ib" data-tabedit="${si}:${b.id}" data-tip="แก้ไขแทป">${I('edit', '✎')}</button><button class="ib del" data-tabdel="${si}:${b.id}" data-tip="ลบแทปบล็อกนี้">${I('delete', '🗑')}</button></div>` +
         (b.collapsed ? '' : `<div class="tabwrap" data-tabedit="${si}:${b.id}">${FFTabView.toSVG(FFTabView.layout(b, { width: ew, scale: 1, time: song.meta.time, phrases: true }))}</div>`) + '</div>';
     });
@@ -1558,7 +1558,8 @@ linesEl.addEventListener('click', e => {
 });
 let tabAddSi = 0;
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tabtog],[data-tabedit],[data-tabdel],[data-addtab]'); if (!t) return;
+  const t = e.target.closest('[data-tabtog],[data-tabedit],[data-tabdel],[data-addtab],[data-tabper]'); if (!t) return;
+  if (t.dataset.tabper) { const [si, id, d] = t.dataset.tabper.split(':'); setPerLine(+si, id, +d); return; }
   if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk)); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
   const [si, id] = (t.dataset.tabtog || t.dataset.tabedit || t.dataset.tabdel).split(':');
   if (t.dataset.tabtog) toggleTab(+si, id); else if (t.dataset.tabedit) openTabEditor(+si, id); else deleteTab(+si, id);
@@ -1856,9 +1857,14 @@ function tabLayout(block, n, width, scale, phrases) {
 /** read-only tab blocks under a section, transposed by n; every block can be collapsed / expanded */
 function tabsViewHTML(si, tabs, n, width) {
   if (!tabs || !tabs.length) return '';
-  return tabs.map((b, k) => `<div class="tabblk${b.collapsed ? ' shut' : ''}"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button>` +
+  return tabs.map((b, k) => `<div class="tabblk${b.collapsed ? ' shut' : ''}"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button>${b.collapsed ? '' : perLineHTML(si, b)}` +
     (b.collapsed ? '' : `<div class="tabwrap">${FFTabView.toSVG(tabLayout(b, n, Math.max(260, width), tabScale(), false))}</div>`) + '</div>').join('');
 }
+function perLineHTML(si, b) {
+  const n = b.perLine || 4, k = si + ':' + b.id;
+  return `<span class="tabper"><button class="ib" data-tabper="${k}:-1" data-tip="ห้องต่อบรรทัดน้อยลง"${n <= 1 ? ' disabled' : ''}>−</button><span>${n} ห้อง/บรรทัด</span><button class="ib" data-tabper="${k}:1" data-tip="ห้องต่อบรรทัดมากขึ้น"${n >= 8 ? ' disabled' : ''}>＋</button></span>`;
+}
+function setPerLine(si, id, d) { const b = findTab(si, id); if (!b) return; b.perLine = clamp((b.perLine || 4) + d, 1, 8); scheduleSave(); renderEditor(false); renderPreviewNow(); if (window.FFView) FFView.refresh(); }
 function findTab(si, id) { const s = song.sections[si]; return s && (s.tabs || []).find(b => b.id === id); }
 function toggleTab(si, id) { const b = findTab(si, id); if (!b) return; b.collapsed = !b.collapsed; scheduleSave(); renderEditor(false); renderPreviewNow(); if (window.FFView) FFView.refresh(); }
 function allTabsCollapsed(v) { song.sections.forEach(s => (s.tabs || []).forEach(b => { b.collapsed = v; })); scheduleSave(); renderEditor(false); renderPreviewNow(); }
@@ -2165,9 +2171,11 @@ function sanitizeSong(s) {
 function sanitizeTabs(t) {
   if (!Array.isArray(t)) return [];
   const DUR = [1, 2, 4, 8, 16, 32];
-  return t.filter(b => b && Array.isArray(b.bars)).map(b => ({ id: String(b.id || FFTab.id()), collapsed: !!b.collapsed,
+  return t.filter(b => b && Array.isArray(b.bars)).map(b => ({ id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 8),
     phrases: Array.isArray(b.phrases) ? b.phrases.filter(p => p && p.a && p.b).map(p => ({ a: String(p.a), b: String(p.b) })) : [],
     bars: b.bars.filter(x => x && Array.isArray(x.beats)).map(x => ({ ts: Array.isArray(x.ts) ? [clamp(+x.ts[0] || 4, 1, 32), DUR.includes(+x.ts[1]) ? +x.ts[1] : 4] : null,
+      ...(x.rs ? { rs: true } : {}), ...(+x.re >= 2 ? { re: clamp(Math.round(+x.re), 2, 99) } : {}),
+      ...(Array.isArray(x.alt) && x.alt.length ? { alt: [...new Set(x.alt.map(n => Math.round(+n)).filter(n => n >= 1 && n <= 99))].sort((a, c) => a - c) } : {}),
       beats: x.beats.filter(Boolean).map(bt => ({ ...bt, id: String(bt.id || FFTab.id()), dur: DUR.includes(+bt.dur) ? +bt.dur : 8, dot: bt.dot ? 1 : 0, tup: bt.tup === 3 ? 3 : 0,
         notes: Array.isArray(bt.notes) ? bt.notes.filter(n => n && +n.s >= 1 && +n.s <= 6).map(n => ({ ...n, s: +n.s, f: clamp(Math.round(+n.f || 0), 0, 30) })) : [] })) })).filter(x => x.beats.length) })).filter(b => b.bars.length);
 }

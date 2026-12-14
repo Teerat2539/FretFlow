@@ -17,12 +17,15 @@
 
   /** convert bars [from..to] (1-based) of one staff into a FretFlow block */
   function toBlock(score, staff, from, to) {
-    const n = staff.tuning.length, block = T.mkBlock(); block.bars = [];
+    const n = staff.tuning.length, block = T.mkBlock(); block.bars = []; block.perLine = 4;
     let prevTs = null;
     for (let i = from - 1; i < to; i++) {
       const bar = staff.bars[i], mb = score.masterBars[i]; if (!bar) break;
       const ts = [mb.timeSignatureNumerator, mb.timeSignatureDenominator];
       const out = { ts: !prevTs || prevTs[0] !== ts[0] || prevTs[1] !== ts[1] ? ts : null, beats: [] }; prevTs = ts;
+      if (mb.isRepeatStart) out.rs = true;
+      if (mb.repeatCount > 0) out.re = Math.max(2, mb.repeatCount);
+      if (mb.alternateEndings) { const alt = []; for (let k = 0; k < 8; k++) if (mb.alternateEndings & (1 << k)) alt.push(k + 1); out.alt = alt; }
       const voice = bar.voices[0];
       for (const b of (voice ? voice.beats : [])) {
         const bt = T.mkBeat(DUR[b.duration] || 8);

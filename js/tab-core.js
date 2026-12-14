@@ -1,8 +1,9 @@
 /* FretFlow — tab core: data model, ASCII import, smart transpose (pure logic, no DOM).
    Works in the browser (window.FFTab) and in Node (module.exports) for tests.
 
-   block = { id, collapsed, bars:[bar], phrases:[{a:beatId, b:beatId}] }
-   bar   = { ts?:[num,den], beats:[beat] }          ts only where the time signature changes
+   block = { id, collapsed, perLine?:1..8 (bars per system, default 4), bars:[bar], phrases:[{a:beatId, b:beatId}] }
+   bar   = { ts?:[num,den], rs?:true (repeat open), re?:2.. (repeat close, times played), alt?:[1,2..] (ending numbers), beats:[beat] }
+           ts only where the time signature changes
    beat  = { id, dur:1|2|4|8|16|32, dot:0|1, tup:0|3, pm?, ring?, notes:[note] }   notes:[] = rest
    note  = { s:1..6 (1 = high e), f:fret, hp?, sl?, slIn?:'u'|'d', bend?:{amt:.5|1|1.5|2, type:'b'|'br'|'pb'|'pbr'},
              vib?, ghost?, dead?, harm?, tap?, tie? }

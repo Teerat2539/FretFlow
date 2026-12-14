@@ -367,6 +367,9 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .tabblk{margin:.25em 0 .5em}
 .tabtog{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 8px 0 2px;border:1px solid var(--line2);border-radius:7px;background:var(--surface);font:700 12px var(--mono);color:var(--tab-num)}
 .tabtog .ms{font-size:18px}
+.tabper{display:inline-flex;align-items:center;gap:2px;margin-left:6px;font-size:12px;color:var(--muted);vertical-align:middle}
+.tabper .ib{width:26px;height:26px;font-size:16px;border:1px solid var(--line2)}
+.tabper .ib:disabled{opacity:.35}
 .tabblk.shut .tabtog{color:var(--muted)}
 .tabwrap{overflow-x:auto;padding-top:2px}
 .tabsvg{display:block;max-width:none}
