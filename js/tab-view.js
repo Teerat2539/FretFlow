@@ -16,7 +16,8 @@
   function noteLabel(n) { let t = n.dead ? 'x' : String(n.f); if (n.harm) t = '<' + t + '>'; if (n.ghost) t = '(' + t + ')'; return t; }
 
   /** opts: { width, scale, time (song time sig), phrases:bool, cursor:{beat, s}, sel:[beatIdA, beatIdB], warn:[] }
-      block.perLine (default 4) bars per system; a system wider than `width` shrinks the whole block to fit */
+      block.lines = bars in each system ([4,3,4] …), bars after those go block.perLine (default 4) per system.
+      Systems are squeezed or stretched sideways to exactly `width` (numbers keep their size), so nothing scrolls. */
   function layout(block, opts = {}) {
     const s = opts.scale || 1, W = Math.max(200, opts.width || 700);
     const G = 12.5 * s, R = 36 * s, GAP = 14 * s, PH = opts.phrases ? 12 * s : 0;
@@ -30,13 +31,8 @@
       const ws = bar.beats.map(b => beatW(b, s));
       return { bar, bi, showTs, pre, ws, nat: pre + ws.reduce((a, b) => a + b, 0) + 6 * s + (bar.re ? 12 * s : 0) };
     });
-    // fixed bars per system
-    const per = Math.max(1, Math.min(8, block.perLine || 4)), lines = [];
-    for (let i = 0; i < bars.length; i += per) lines.push(bars.slice(i, i + per));
+    const lines = splitLines(block, bars);
     const natOf = ln => ln.reduce((a, b) => a + b.nat, 0);
-    const widest = Math.max(...lines.map(natOf));
-    // shortcut: never smaller than half size; below that the block scrolls sideways instead
-    if (widest > W && !opts._fit) return layout(block, Object.assign({}, opts, { scale: s * Math.max(0.5, W / widest), _fit: true }));
     const tops = []; let yAcc = 0;
     const hasAlt = ln => ln.some(b => b.bar.alt && b.bar.alt.length);
     const lineA = lines.map(ln => ((tall(ln) ? 52 : 24) + (hasAlt(ln) ? 16 : 0)) * s);
@@ -47,13 +43,13 @@
     let selA = -1, selB = -1;
     if (opts.sel) { selA = flatIdx.get(opts.sel[0]); selB = flatIdx.get(opts.sel[1]); if (selA > selB) [selA, selB] = [selB, selA]; }
 
-    let prevK = 1; const barPos = [];
+    let prevK = 1; const barPos = [], systems = [];
     lines.forEach((ln, li) => {
       const top = tops[li], sysH = PH + lineA[li] + 5 * G + R + GAP, stT = top + PH + lineA[li], stB = stT + 5 * G, rhY = stB + R - 8 * s;
       const nat = natOf(ln);
-      // full systems fill the width; a short last system keeps the bar spacing of the one above
+      // every system fills the width; a last system shorter than the one above keeps that one's spacing
       let k = W / nat;
-      if (ln.length < per) k = Math.min(k, li ? prevK : 1);
+      if (li && li === lines.length - 1 && ln.length < lines[li - 1].length) k = Math.min(k, prevK);
       prevK = k;
       let x = 0;
       for (let st = 1; st <= 6; st++) P.push({ t: 'L', x1: 0, y1: stT + (st - 1) * G, x2: nat * k, y2: stT + (st - 1) * G, c: 'muted', w: 1 });
@@ -81,6 +77,7 @@
         x = xe;
       });
       P.push({ t: 'L', x1: x, y1: stT, x2: x, y2: stB, c: 'fg', w: 1.3 });
+      systems.push({ top, stT, stB, x1: x, n: ln.length, first: ln[0].bi });
       maxX = Math.max(maxX, x);
     });
 
@@ -189,9 +186,23 @@
     // transpose warnings (octave moved / stretched phrase)
     (opts.warn || []).forEach(wn => { const p = beatPos.get(wn.beat); if (!p) return; P.push({ t: 'T', x: p.x0 + 2 * s, y: p.stT - 14 * s, s: wn.kind === 'octave' ? (wn.oct > 0 ? '8va' : '8vb') : '⚠', size: 9 * s, c: 'acc', a: 's', f: 'serif', it: true, w: 700 }); });
 
-    return { prims: P, width: Math.ceil(maxX) + 2, height: Math.ceil(yAcc), hits, G, PH, beatPos, scale: s };
+    return { prims: P, width: Math.ceil(maxX) + 2, height: Math.ceil(yAcc), hits, G, PH, beatPos, systems, scale: s };
   }
 
+  /** bar counts per system: block.lines first, then block.perLine (default 4) per system; works on any array */
+  function splitLines(block, bars) {
+    const per = Math.max(1, Math.min(16, block.perLine || 4)), out = []; let i = 0;
+    for (const c of (Array.isArray(block.lines) ? block.lines : [])) { if (i >= bars.length) break; const n = Math.max(1, c | 0); out.push(bars.slice(i, i + n)); i += n; }
+    for (; i < bars.length; i += per) out.push(bars.slice(i, i + per));
+    return out;
+  }
+  /** + / − on system li: that system takes / gives one bar, later systems keep their counts. Returns new block.lines */
+  function shiftLine(block, li, d) {
+    const counts = splitLines(block, block.bars).map(l => l.length);
+    if (li < 0 || li >= counts.length - (d > 0 ? 1 : 0) || counts[li] + d < 1) return null;
+    counts[li] += d;
+    return counts.slice(0, d > 0 ? counts.length - 1 : counts.length);   // the last system just takes what is left
+  }
   /** repeat sign at bar line x: dir 1 = open |: , dir -1 = close :| */
   function repeatSign(P, x, stT, G, s, dir) {
     P.push({ t: 'L', x1: x + dir * 1.5 * s, y1: stT, x2: x + dir * 1.5 * s, y2: stT + 5 * G, c: 'fg', w: 3 * s });
@@ -294,5 +305,5 @@
   }
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-  root.FFTabView = { layout, toSVG, draw, noteLabel };
+  root.FFTabView = { layout, toSVG, draw, noteLabel, splitLines, shiftLine };
 })(window);

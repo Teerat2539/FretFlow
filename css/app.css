@@ -360,16 +360,19 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 #vw-speed{width:86px;accent-color:var(--accent)}
 .vw-edit{height:36px;display:inline-flex;align-items:center;gap:4px}
 .vw-scroll{flex:1;min-height:0;overflow:auto;background:var(--bg);-webkit-overflow-scrolling:touch}
-#vw .pv{max-width:1100px;margin:0 auto;padding-bottom:45vh}
+#vw .pv{width:794px;margin:0;padding:22px 26px 45vh}
+.vw-scroll{overflow-x:hidden}
 #vw .pv-ctl{display:none!important}
 #vw .pv-sec:hover{background:none}
 /* tab blocks */
 .tabblk{margin:.25em 0 .5em}
 .tabtog{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 8px 0 2px;border:1px solid var(--line2);border-radius:7px;background:var(--surface);font:700 12px var(--mono);color:var(--tab-num)}
 .tabtog .ms{font-size:18px}
-.tabper{display:inline-flex;align-items:center;gap:2px;margin-left:6px;font-size:12px;color:var(--muted);vertical-align:middle}
-.tabper .ib{width:26px;height:26px;font-size:16px;border:1px solid var(--line2)}
-.tabper .ib:disabled{opacity:.35}
+.tabsheet{position:relative}
+.tabline{position:absolute;transform:translateY(-50%);display:flex;flex-direction:column;border-radius:8px;overflow:hidden;background:var(--accent);box-shadow:0 1px 4px var(--shadow)}
+.tabline button{width:24px;height:24px;border:0;background:none;color:var(--on-accent);font:700 17px/1 var(--mono);padding:0;cursor:pointer}
+.tabline button+button{border-top:1px solid rgba(255,255,255,.35)}
+.tabline button:disabled{opacity:.35;cursor:default}
 .tabblk.shut .tabtog{color:var(--muted)}
 .tabwrap{overflow-x:auto;padding-top:2px}
 .tabsvg{display:block;max-width:none}
@@ -388,6 +391,9 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .te-top .btn{height:36px}
 .te-body{flex:1;min-height:0;overflow:auto;padding:12px 14px;background:var(--surface)}
 .te-svg{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.te-keys{margin-bottom:10px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);font-size:13px}
+.te-kgrid{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 10px;margin-top:6px}
+.te-kgrid span{font:700 12px var(--mono);color:var(--tab-num);white-space:nowrap}
 .te-info{font-size:13px;color:var(--muted);margin-top:8px}
 .te-text{flex:1;min-height:0;overflow:auto;padding:14px}
 .te-text .imp-ta{min-height:45vh}

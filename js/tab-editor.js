@@ -5,6 +5,7 @@
   const T = root.FFTab, V = root.FFTabView;
   const $ = s => document.querySelector(s);
   let st = null;            // { block, cur:{i, s}, anchor, selMode, undo:[], redo:[], opts, digit:{t, i, s} }
+  let clip = null;          // { bars:[bar] } or { beats:[beat] } — kept while the page is open, so it works across blocks
 
   const DURS = [1, 2, 4, 8, 16, 32];
   const DUR_NAME = { 1: 'ตัวกลม', 2: 'ตัวขาว', 4: 'ตัวดำ', 8: 'เขบ็ต 1 ชั้น', 16: 'เขบ็ต 2 ชั้น', 32: 'เขบ็ต 3 ชั้น' };
@@ -15,6 +16,18 @@
     for (let k = 0; k < nf; k++) flags += `<path d="M10.8 ${3 + k * 4} q 4 2 4.5 6" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
     return `<svg width="20" height="22" viewBox="0 0 20 22">${head}${stem}${flags}</svg>`;
   }
+  const KEYS_HELP = `<b>คีย์ลัด</b><div class="te-kgrid">
+    <span>0–9</span>ใส่เฟรต (พิมพ์ 2 หลักติดกันได้) <span>x</span>โน้ตบอด
+    <span>← → ↑ ↓</span>เลื่อนบีท / สาย <span>⌘← ⌘→</span>ไปห้องก่อน / ถัดไป
+    <span>⌥↑ ⌥↓</span>ย้ายโน้ตไปสายข้างเคียง เสียงเดิม <span>Shift ← →</span>คลุม (หรือลากเมาส์ · iPad กดค้างแล้วลาก)
+    <span>⌘A</span>คลุมทั้งบล็อก <span>Esc</span>ยกเลิกคลุม / ปิด
+    <span>⌘C ⌘X ⌘V</span>คัดลอก / ตัด / วางแทรก <span>⌘D</span>ทำซ้ำส่วนที่คลุม
+    <span>⌫</span>ลบโน้ต (คลุมไว้ = ลบโน้ตทั้งหมดที่คลุม) <span>⌘⌫</span>ลบห้อง
+    <span>I</span>เพิ่มบีท <span>⌘Enter</span>เพิ่มห้อง
+    <span>+ −</span>โน้ตยาวขึ้น / สั้นลง <span>. R</span>ประจุด / ตัวหยุด
+    <span>H S B V</span>H/P · slide · bend · vibrato <span>G T</span>ghost · tap
+    <span>P L</span>P.M. · let ring <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ
+    <span>Enter</span>เสร็จ</div>`;
   const BENDS = [['b', 'ดันสาย'], ['br', 'ดันแล้วปล่อย'], ['pb', 'พรีเบนด์'], ['pbr', 'พรีเบนด์แล้วปล่อย']];
   const AMTS = [[0.5, '½'], [1, 'full'], [1.5, '1½'], [2, '2']];
 
@@ -28,9 +41,10 @@
         <span class="sp"></span>
         <button class="mini ic" data-te="undo" data-tip="ย้อนกลับ|⌘Z"><span class="ms" data-fb="↶">undo</span></button>
         <button class="mini ic" data-te="redo" data-tip="ทำซ้ำ|⌘⇧Z"><span class="ms" data-fb="↷">redo</span></button>
+        <button class="mini desk" data-te="keys" data-tip="คีย์ลัดทั้งหมด">คีย์ลัด</button>
         <button class="btn" data-te="cancel">ยกเลิก</button><button class="btn pri" data-te="done">เสร็จ</button>
       </div>
-      <div class="te-body" id="te-body"><div class="te-svg" id="te-svg"></div><div class="te-info" id="te-info"></div></div>
+      <div class="te-body" id="te-body"><div class="te-keys hide" id="te-keys">${KEYS_HELP}</div><div class="te-svg" id="te-svg"></div><div class="te-info" id="te-info"></div></div>
       <div class="te-text hide" id="te-text">
         <p class="sub">วางแทปตัวอักษร 6 บรรทัด (e|---0---|…) จากเว็บ ทุกโน้ตจะเป็นเขบ็ต 1 ชั้นไว้ก่อน แล้วค่อยแก้ความยาวในตาราง · ตัวเลขหลังตัว b คือช่องเป้าหมาย (7b9 = ดัน 1 เสียง)</p>
         <textarea class="imp-ta" id="te-ta" spellcheck="false" placeholder="e|-----0-----|&#10;B|---1---1---|&#10;G|-2-------2-|&#10;D|-----------|&#10;A|-----------|&#10;E|-----------|"></textarea>
@@ -60,8 +74,10 @@
           <button class="bb ic" data-te="up" data-tip="สายสูงขึ้น|↑"><span class="ms" data-fb="▲">expand_less</span></button>
           <button class="bb ic" data-te="down" data-tip="สายต่ำลง|↓"><span class="ms" data-fb="▼">expand_more</span></button>
           <span class="bsep"></span>
-          <button class="bb" data-te="ins" data-tip="แทรกจังหวะหลังเคอร์เซอร์">＋จังหวะ</button>
-          <button class="bb" data-te="delbeat" data-tip="ลบจังหวะ (หรือช่วงที่คลุมไว้)">ลบจังหวะ</button>
+          <button class="bb" data-te="ins" data-tip="เพิ่มบีทหลังเคอร์เซอร์|I">＋บีท</button>
+          <button class="bb" data-te="delbeat" data-tip="ลบบีท (หรือบีทที่คลุมไว้)">−บีท</button>
+          <button class="bb" data-te="addbar" data-tip="เพิ่มห้องว่างหลังห้องนี้|⌘Enter">＋ห้อง</button>
+          <button class="bb" data-te="delbar" data-tip="ลบห้องนี้ (หรือห้องที่คลุมไว้)|⌘⌫">−ห้อง</button>
           <button class="bb" data-te="split" data-tip="ขึ้นห้องใหม่หลังจังหวะนี้">| ห้องใหม่</button>
           <button class="bb" data-te="merge" data-tip="รวมกับห้องถัดไป">รวมห้อง</button>
           <button class="bb" data-te="ts" data-tip="อัตราจังหวะของห้องนี้">4/4</button>
@@ -72,11 +88,19 @@
           <button class="bb" data-te="selmode" data-tip="คลุมช่วง|แตะจังหวะแรก กดปุ่มนี้ แล้วเลื่อน/แตะจังหวะสุดท้าย">คลุมช่วง</button>
           <button class="bb" data-te="phrase" data-tip="กำหนดช่วงที่คลุมเป็น 1 วลี|ใช้คำนวณย้ายสายตอน Transpose">กำหนดเป็นวลี</button>
           <button class="bb" data-te="unphrase" data-tip="ยกเลิกวลีที่เคอร์เซอร์อยู่">ลบวลี</button>
+          <span class="bsep"></span>
+          <button class="bb" data-te="copy" data-tip="คัดลอก|⌘C">คัดลอก</button>
+          <button class="bb" data-te="cut" data-tip="ตัด|⌘X">ตัด</button>
+          <button class="bb" data-te="paste" data-tip="วางแทรกหลังเคอร์เซอร์|⌘V">วาง</button>
         </div>
       </div>`;
     document.body.appendChild(d);
     d.addEventListener('click', onClick);
-    $('#te-svg').addEventListener('pointerdown', onTap);
+    const svg = $('#te-svg');
+    svg.addEventListener('pointerdown', onDown);
+    svg.addEventListener('touchstart', onTouchStart, { passive: true });
+    svg.addEventListener('touchmove', onTouchMove, { passive: false });
+    svg.addEventListener('touchend', onTouchEnd);
     document.addEventListener('keydown', onKey, true);
   }
 
@@ -117,6 +141,7 @@
     $('[data-te="rs"]').classList.toggle('on', !!bar.rs);
     $('[data-te="re"]').classList.toggle('on', !!bar.re); $('[data-te="re"]').textContent = bar.re > 2 ? ':| x' + bar.re : ':|';
     $('[data-te="alt"]').classList.toggle('on', !!(bar.alt && bar.alt.length)); $('[data-te="alt"]').textContent = bar.alt && bar.alt.length ? 'ตอนจบ ' + bar.alt.map(n => n + '.').join(' ') : 'ตอนจบ';
+    $('[data-te="paste"]').disabled = !clip;
     $('[data-te="undo"]').disabled = !st.undo.length; $('[data-te="redo"]').disabled = !st.redo.length;
     renderBend(n);
     const lab = T.STRING_LABELS[T.tuningName(st.opts.tuning)][st.cur.s - 1];
@@ -205,8 +230,75 @@
     phrase: () => { const r = selRange(); if (!r) return; const f = flat(); change(() => { const a = f[r[0]].beat.id, b = f[r[1]].beat.id; st.block.phrases = (st.block.phrases || []).filter(p => !T.phraseAt({ bars: st.block.bars, phrases: [p] }, a) && !T.phraseAt({ bars: st.block.bars, phrases: [p] }, b)); st.block.phrases.push({ a, b }); st.anchor = null; }); },
     unphrase: () => { const id = curBeat().beat.id, p = T.phraseAt(st.block, id); if (p) change(() => { st.block.phrases = st.block.phrases.filter(x => x !== p); }); },
     bend: () => { $('#te-bend').classList.toggle('hide'); render(); },
+    addbar: () => {
+      const { bi } = locate(st.cur.i), [nu, de] = T.barSigs(st.block, st.opts.time)[bi], d = curBeat().beat.dur;
+      const cnt = Math.max(1, Math.round(nu * 4 / de / T.beatLen(T.mkBeat(d))));   // rests of the current length fill the bar
+      change(() => { st.block.bars.splice(bi + 1, 0, { ts: null, beats: Array.from({ length: cnt }, () => T.mkBeat(d)) }); st.anchor = null; st.cur.i = flat().findIndex(x => x.bar === bi + 1); });
+    },
+    delbar: () => {
+      const sf = selFlat(), bis = new Set(sf.map(x => x.bar)), r0 = (selRange() || [st.cur.i])[0] - sf[0].k;
+      change(() => { st.block.bars = st.block.bars.filter((_, i) => !bis.has(i)); st.anchor = null; st.cur.i = r0; });
+    },
+    clear: () => change(() => { selBeats().forEach(b => { b.notes = []; }); st.anchor = null; }),
+    copy: () => { clip = grab(); toast(clip.bars ? 'คัดลอก ' + clip.bars.length + ' ห้อง' : 'คัดลอก ' + clip.beats.length + ' บีท'); render(); },
+    cut: () => {
+      const c = grab(), ids = new Set(selFlat().map(x => x.beat.id)), r0 = (selRange() || [st.cur.i])[0];
+      clip = c;
+      change(() => {
+        if (c.bars) { const bis = new Set(selFlat().map(x => x.bar)); st.block.bars = st.block.bars.filter((_, i) => !bis.has(i)); }
+        else st.block.bars.forEach(b => { b.beats = b.beats.filter(x => !ids.has(x.id)); });
+        st.anchor = null; st.cur.i = r0;   // the beat that followed the cut (fixup clamps)
+      });
+    },
+    paste: () => { if (clip) insertClip(clip); },
+    dup: () => { const c = grab(), r = selRange(); if (r) st.cur.i = r[1]; insertClip(c); },
+    selall: () => { st.anchor = 0; st.cur.i = flat().length - 1; render(); },
+    keys: () => { $('#te-keys').classList.toggle('hide'); },
     'ascii-replace': () => ascii(false), 'ascii-append': () => ascii(true)
   };
+  /** beats of the selection (or the cursor beat), with bar / k */
+  function selFlat() { const r = selRange() || [st.cur.i, st.cur.i]; return flat().slice(r[0], r[1] + 1); }
+  /** copy of the selection: whole bars when it starts and ends on bar edges, otherwise beats */
+  function grab() {
+    const sf = selFlat(), a = sf[0], z = sf[sf.length - 1];
+    const whole = st.anchor != null && a.k === 0 && z.k === st.block.bars[z.bar].beats.length - 1;
+    if (whole) { const bars = []; for (let i = a.bar; i <= z.bar; i++) bars.push(T.clone(st.block.bars[i])); return { bars }; }
+    return { beats: sf.map(x => T.clone(x.beat)) };
+  }
+  const fresh = bt => Object.assign(T.clone(bt), { id: T.id() });
+  /** insert clipboard after the cursor: bars after the cursor's bar, beats after the cursor beat */
+  function insertClip(c) {
+    const { bar, k, bi } = locate(st.cur.i);
+    change(() => {
+      if (c.bars) {
+        const nb = c.bars.map(b => Object.assign(T.clone(b), { beats: b.beats.map(fresh) }));
+        st.block.bars.splice(bi + 1, 0, ...nb);
+        st.cur.i = flat().findIndex(x => x.bar === bi + 1);
+      } else {
+        const nb = c.beats.map(fresh); bar.beats.splice(k + 1, 0, ...nb);
+        st.cur.i = flat().findIndex(x => x.beat.id === nb[0].id);
+      }
+      st.anchor = null;
+    });
+  }
+  /** option + ↑/↓: same pitch on the neighbouring string */
+  function moveString(ds) {
+    const n = noteAt(); if (!n) return toast('ไม่มีโน้ตที่สายนี้');
+    const ns = n.s + ds; if (ns < 1 || ns > 6) return;
+    const f = n.f + T.openPitch(st.opts.tuning, n.s) - T.openPitch(st.opts.tuning, ns);
+    if (f < 0 || f > 24) return toast('สาย ' + ns + ' เล่นเสียงนี้ไม่ได้');
+    if (curBeat().beat.notes.some(x => x.s === ns)) return toast('สาย ' + ns + ' มีโน้ตอยู่แล้ว');
+    change(() => { const m = noteAt(); m.s = ns; m.f = f; curBeat().beat.notes.sort((a, c) => a.s - c.s); st.cur.s = ns; });
+  }
+  function jumpBar(d) {
+    const f = flat(), c = f[st.cur.i], b = d < 0 && c.k > 0 ? c.bar : c.bar + d;   // ⌘← goes to the start of this bar first
+    if (b < 0 || b >= st.block.bars.length) return;
+    st.cur.i = f.findIndex(x => x.bar === b); st.anchor = null; st.digit = null; render();
+  }
+  function stepDur(d) {   // d = 1 longer, -1 shorter
+    const cur = curBeat().beat.dur, nd = d > 0 ? cur / 2 : cur * 2; if (!DURS.includes(nd)) return;
+    change(() => selBeats().forEach(b => { b.dur = nd; }));
+  }
   function ascii(append) {
     const b = T.parseAscii($('#te-ta').value);
     if (!b) return alert('ไม่พบแทป 6 บรรทัดในข้อความ');
@@ -233,25 +325,66 @@
     if (t.dataset.bamt != null) { const a = +t.dataset.bamt; return change(() => { const n = noteAt(); if (!n) return; if (!a) delete n.bend; else n.bend = { amt: a, type: (n.bend && n.bend.type) || 'b' }; }); }
     if (t.dataset.btype) { const ty = t.dataset.btype; return change(() => { const n = noteAt(); if (!n) return; n.bend = { amt: (n.bend && n.bend.amt) || 1, type: ty }; }); }
   }
-  function onTap(e) {
-    if (!st.L) return;
-    const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const h = st.L.hits.find(q => x >= q.x0 && x < q.x1 && y >= q.top && y < q.bottom); if (!h) return;
-    const i = flat().findIndex(f => f.beat.id === h.id);
-    st.cur.i = i; st.cur.s = Math.max(1, Math.min(6, Math.round((y - h.stT) / h.G) + 1)); st.digit = null;
-    render();
+  function hitAt(cx, cy) {
+    if (!st.L) return null;
+    const r = $('#te-svg').getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+    const h = st.L.hits.find(q => x >= q.x0 && x < q.x1 && y >= q.top && y < q.bottom); if (!h) return null;
+    return { i: flat().findIndex(f => f.beat.id === h.id), s: Math.max(1, Math.min(6, Math.round((y - h.stT) / h.G) + 1)) };
+  }
+  let drag = null;   // { start } while selecting by dragging
+  function dragTo(cx, cy) { const h = hitAt(cx, cy); if (!h || h.i === st.cur.i) return; st.anchor = drag.start; st.cur.i = h.i; render(); }
+  // mouse: click = cursor, shift+click = extend, drag = select
+  function onDown(e) {
+    if (e.pointerType === 'touch') return;
+    const h = hitAt(e.clientX, e.clientY); if (!h) return;
+    if (e.shiftKey) { if (st.anchor == null) st.anchor = st.cur.i; } else st.anchor = null;
+    st.cur.i = h.i; st.cur.s = h.s; st.digit = null; render();
+    drag = { start: st.anchor != null ? st.anchor : h.i };
+    const mv = ev => dragTo(ev.clientX, ev.clientY), up = () => { drag = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  }
+  // touch: tap = cursor, long-press then drag = select (a quick swipe still scrolls)
+  let tt = null;
+  function onTouchStart(e) {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0], h = hitAt(t.clientX, t.clientY); if (!h) return;
+    tt = { x: t.clientX, y: t.clientY, h, timer: setTimeout(() => { st.anchor = null; st.cur.i = h.i; st.cur.s = h.s; drag = { start: h.i }; render(); if (navigator.vibrate) navigator.vibrate(15); }, 380) };
+  }
+  function onTouchMove(e) {
+    const t = e.touches[0]; if (!tt) return;
+    if (drag) { e.preventDefault(); dragTo(t.clientX, t.clientY); return; }
+    if (Math.abs(t.clientX - tt.x) + Math.abs(t.clientY - tt.y) > 10) { clearTimeout(tt.timer); tt = null; }
+  }
+  function onTouchEnd() {
+    if (!tt) return; clearTimeout(tt.timer);
+    if (!drag) { st.anchor = null; st.cur.i = tt.h.i; st.cur.s = tt.h.s; st.digit = null; render(); }
+    tt = null; drag = null;
   }
   function onKey(e) {
     if (!st || $('#te').hidden || /textarea|input/i.test(e.target.tagName)) return;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); return e.shiftKey ? ACT.redo() : ACT.undo(); }
-    if (mod) return;
-    const k = e.key;
+    const mod = e.metaKey || e.ctrlKey, k = e.key, kl = k.length === 1 ? k.toLowerCase() : k;
+    const tech = name => $(`#te-tech [data-tech="${name}"],#te-tech [data-btech="${name}"]`).click();
+    if (mod) {
+      if (kl === 'z') e.shiftKey ? ACT.redo() : ACT.undo();
+      else if (kl === 'c') ACT.copy(); else if (kl === 'x') ACT.cut(); else if (kl === 'v') ACT.paste();
+      else if (kl === 'a') ACT.selall(); else if (kl === 'd') ACT.dup();
+      else if (k === 'Enter') ACT.addbar();
+      else if (k === 'Backspace' || k === 'Delete') ACT.delbar();
+      else if (k === 'ArrowLeft') jumpBar(-1); else if (k === 'ArrowRight') jumpBar(1);
+      else return;
+      e.preventDefault(); e.stopPropagation(); return;
+    }
     if (/^[0-9]$/.test(k)) { typeDigit(+k); }
+    else if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) moveString(k === 'ArrowUp' ? -1 : 1);
     else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (e.shiftKey && st.anchor == null) st.anchor = st.cur.i; else if (!e.shiftKey && st.anchor != null && !$('[data-te="selmode"]').classList.contains('on')) st.anchor = null; move(k === 'ArrowLeft' ? -1 : 1, 0); }
     else if (k === 'ArrowUp') move(0, -1); else if (k === 'ArrowDown') move(0, 1);
-    else if (k === 'Backspace' || k === 'Delete') ACT.del();
-    else if (k === 'x') ACT.dead();
+    else if (k === 'Backspace' || k === 'Delete') (st.anchor != null ? ACT.clear() : ACT.del());
+    else if (kl === 'x') ACT.dead();
+    else if (kl === 'i') ACT.ins();
+    else if (k === '+' || k === '=') stepDur(1); else if (k === '-' || k === '_') stepDur(-1);
+    else if (k === '.') ACT.dot(); else if (kl === 'r') ACT.rest();
+    else if (kl === 'h') tech('hp'); else if (kl === 's') tech('sl'); else if (kl === 'v') tech('vib'); else if (kl === 'g') tech('ghost');
+    else if (kl === 't') tech('tap'); else if (kl === 'p') tech('pm'); else if (kl === 'l') tech('ring'); else if (kl === 'b') ACT.bend();
     else if (k === 'Escape') { if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
     else if (k === 'Enter') close(true);
     else return;
