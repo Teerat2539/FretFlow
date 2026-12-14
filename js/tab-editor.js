@@ -17,17 +17,18 @@
     return `<svg width="20" height="22" viewBox="0 0 20 22">${head}${stem}${flags}</svg>`;
   }
   const KEYS_HELP = `<b>คีย์ลัด</b><div class="te-kgrid">
-    <span>0–9</span>ใส่เฟรต (พิมพ์ 2 หลักติดกันได้) <span>x</span>โน้ตบอด
-    <span>← → ↑ ↓</span>เลื่อนบีท / สาย <span>⌘← ⌘→</span>ไปห้องก่อน / ถัดไป
-    <span>⌥↑ ⌥↓</span>ย้ายโน้ตไปสายข้างเคียง เสียงเดิม <span>Shift ← →</span>คลุม (หรือลากเมาส์ · iPad กดค้างแล้วลาก)
-    <span>⌘A</span>คลุมทั้งบล็อก <span>Esc</span>ยกเลิกคลุม / ปิด
-    <span>⌘C ⌘X ⌘V</span>คัดลอก / ตัด / วางแทรก <span>⌘D</span>ทำซ้ำส่วนที่คลุม
-    <span>⌫</span>ลบโน้ต (คลุมไว้ = ลบโน้ตทั้งหมดที่คลุม) <span>⌘⌫</span>ลบห้อง
-    <span>I</span>เพิ่มบีท <span>⌘Enter</span>เพิ่มห้อง
-    <span>+ −</span>โน้ตยาวขึ้น / สั้นลง <span>. R</span>ประจุด / ตัวหยุด
-    <span>H S B V</span>H/P · slide · bend · vibrato <span>G T</span>ghost · tap
-    <span>P L</span>P.M. · let ring <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ
-    <span>Enter</span>เสร็จ</div>`;
+    <span>คลิกขวา</span>เปิดกล่องเครื่องมือ <span>Esc</span>ปิดกล่อง / ยกเลิกคลุม / ปิด
+    <span>0–9</span>ใส่เฟรต (พิมพ์ 2 หลักติดกันได้) <span>X</span>โน้ตบอด
+    <span>← → ↑ ↓</span>เลื่อนบีท / สาย (ห้องครบแล้วกด → = ห้องใหม่) <span>⌘← ⌘→</span>ไปต้นห้อง / ห้องก่อน / ถัดไป
+    <span>Home End</span>ต้นห้อง / ห้องสุดท้าย <span>⌘Home</span>ห้องแรก
+    <span>⌥↑ ⌥↓</span>ย้ายโน้ตไปสายข้างเคียง เสียงเดิม <span>Shift ← →</span>คลุม (หรือลากเมาส์)
+    <span>⌘A</span>คลุมทั้งบล็อก <span>⌘D</span>ทำซ้ำส่วนที่คลุม
+    <span>⌘C ⌘X ⌘V</span>คัดลอก / ตัด / วางแทรก <span>⌫</span>ลบโน้ต (คลุมไว้ = ลบโน้ตทั้งหมดที่คลุม)
+    <span>⌃+ ⌘−</span>เพิ่มบีท / ลบบีท <span>⌘+ ⌃− ⌘⌫</span>เพิ่มห้อง / ลบห้อง
+    <span>+ −</span>โน้ตสั้นลง / ยาวขึ้น <span>. / R</span>ประจุด · 3 พยางค์ · ตัวหยุด
+    <span>H S B V</span>H/P · slide · bend · vibrato <span>O Y T L</span>ghost · ฮาร์โมนิก · tap · tie
+    <span>P I</span>P.M. · let ring <span>[ ]</span>Repeat Open / Close
+    <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ <span>Enter</span>เสร็จ</div>`;
   const BENDS = [['b', 'ดันสาย'], ['br', 'ดันแล้วปล่อย'], ['pb', 'พรีเบนด์'], ['pbr', 'พรีเบนด์แล้วปล่อย']];
   const AMTS = [[0.5, '½'], [1, 'full'], [1.5, '1½'], [2, '2']];
 
@@ -44,55 +45,58 @@
         <button class="mini desk" data-te="keys" data-tip="คีย์ลัดทั้งหมด">คีย์ลัด</button>
         <button class="btn" data-te="cancel">ยกเลิก</button><button class="btn pri" data-te="done">เสร็จ</button>
       </div>
-      <div class="te-body" id="te-body"><div class="te-keys hide" id="te-keys">${KEYS_HELP}</div><div class="te-svg" id="te-svg"></div><div class="te-info" id="te-info"></div></div>
+      <div class="te-body" id="te-body"><div class="te-keys hide" id="te-keys">${KEYS_HELP}</div><div class="te-svg" id="te-svg"></div><div class="te-info" id="te-info"></div>
+        <div class="te-hint desk">คลิกขวาที่บีทเพื่อเปิดเครื่องมือ</div><div class="te-hint touchonly">แตะบีทเดิมซ้ำเพื่อเปิดเครื่องมือ · กดค้างแล้วลากเพื่อคลุม</div></div>
       <div class="te-text hide" id="te-text">
         <p class="sub">วางแทปตัวอักษร 6 บรรทัด (e|---0---|…) จากเว็บ ทุกโน้ตจะเป็นเขบ็ต 1 ชั้นไว้ก่อน แล้วค่อยแก้ความยาวในตาราง · ตัวเลขหลังตัว b คือช่องเป้าหมาย (7b9 = ดัน 1 เสียง)</p>
         <textarea class="imp-ta" id="te-ta" spellcheck="false" placeholder="e|-----0-----|&#10;B|---1---1---|&#10;G|-2-------2-|&#10;D|-----------|&#10;A|-----------|&#10;E|-----------|"></textarea>
         <div class="dlg-actions"><button class="btn" data-te="ascii-append">ต่อท้ายแทปเดิม</button><button class="btn pri" data-te="ascii-replace">แทนที่ทั้งหมด</button></div>
       </div>
       <div class="te-pad" id="te-pad">
-        <div class="te-row" id="te-durs"></div>
-        <div class="te-row te-nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button class="bb pad" data-num="${n}">${n}</button>`).join('')}<button class="bb" data-te="dead" data-tip="โน้ตบอด (x)">x</button><button class="bb warn" data-te="del" data-tip="ลบโน้ตที่สายนี้|Backspace"><span class="ms" data-fb="⌫">backspace</span></button></div>
-        <div class="te-row" id="te-tech">
-          <button class="bb" data-tech="hp" data-tip="แฮมเมอร์ออน / พูลออฟ|ไปโน้ตถัดไปบนสายเดียวกัน (H/P ดูจากช่องอัตโนมัติ)">H/P</button>
-          <button class="bb" data-tech="sl" data-tip="สไลด์ไปโน้ตถัดไปบนสายเดียวกัน">sl.</button>
+        <div class="te-row te-nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button class="bb pad" data-num="${n}">${n}</button>`).join('')}<button class="bb" data-te="dead">x</button><button class="bb warn" data-te="del"><span class="ms" data-fb="⌫">backspace</span></button>
+          <button class="bb ic" data-te="left"><span class="ms" data-fb="◀">chevron_left</span></button><button class="bb ic" data-te="right"><span class="ms" data-fb="▶">chevron_right</span></button>
+          <button class="bb ic" data-te="up"><span class="ms" data-fb="▲">expand_less</span></button><button class="bb ic" data-te="down"><span class="ms" data-fb="▼">expand_more</span></button>
+          <button class="bb ic" data-te="pal"><span class="ms" data-fb="⋯">more_horiz</span></button></div>
+      </div>
+      <div class="te-pal" id="te-pal" hidden>
+        <div class="te-g"><div class="te-row" id="te-durs"></div></div>
+        <div class="te-g"><div class="te-row" id="te-tech">
+          <button class="bb" data-tech="hp" data-tip="แฮมเมอร์ออน / พูลออฟ|H">H/P</button>
+          <button class="bb" data-tech="sl" data-tip="สไลด์ไปโน้ตถัดไป|S">sl.</button>
           <button class="bb" data-tech="slIn" data-tip="สไลด์เข้าจากด้านล่าง">/n</button>
-          <button class="bb" data-te="bend" data-tip="ดันสาย">Bend</button>
-          <button class="bb" data-tech="vib" data-tip="สั่นสาย">~</button>
-          <button class="bb" data-tech="ghost" data-tip="โกสโน้ต">( )</button>
-          <button class="bb" data-tech="harm" data-tip="ฮาร์โมนิก">&lt;&gt;</button>
-          <button class="bb" data-tech="tap" data-tip="แท็ป">T</button>
-          <button class="bb" data-tech="tie" data-tip="โยงเสียงจากโน้ตก่อนหน้า (Tie)">Tie</button>
-          <span class="bsep"></span>
-          <button class="bb" data-btech="pm" data-tip="ปาล์มมิวต์ (ลากยาวต่อกันได้)">P.M.</button>
-          <button class="bb" data-btech="ring" data-tip="Let ring">let ring</button>
-        </div>
-        <div class="te-row hide" id="te-bend"></div>
-        <div class="te-row">
-          <button class="bb ic" data-te="left" data-tip="จังหวะก่อนหน้า|←"><span class="ms" data-fb="◀">chevron_left</span></button>
-          <button class="bb ic" data-te="right" data-tip="จังหวะถัดไป (สุดท้าย = เพิ่มจังหวะ)|→"><span class="ms" data-fb="▶">chevron_right</span></button>
-          <button class="bb ic" data-te="up" data-tip="สายสูงขึ้น|↑"><span class="ms" data-fb="▲">expand_less</span></button>
-          <button class="bb ic" data-te="down" data-tip="สายต่ำลง|↓"><span class="ms" data-fb="▼">expand_more</span></button>
-          <span class="bsep"></span>
-          <button class="bb" data-te="ins" data-tip="เพิ่มบีทหลังเคอร์เซอร์|I">＋บีท</button>
-          <button class="bb" data-te="delbeat" data-tip="ลบบีท (หรือบีทที่คลุมไว้)">−บีท</button>
-          <button class="bb" data-te="addbar" data-tip="เพิ่มห้องว่างหลังห้องนี้|⌘Enter">＋ห้อง</button>
-          <button class="bb" data-te="delbar" data-tip="ลบห้องนี้ (หรือห้องที่คลุมไว้)|⌘⌫">−ห้อง</button>
-          <button class="bb" data-te="split" data-tip="ขึ้นห้องใหม่หลังจังหวะนี้">| ห้องใหม่</button>
+          <button class="bb" data-te="bend" data-tip="ดันสาย|B">Bend</button>
+          <button class="bb" data-tech="vib" data-tip="สั่นสาย|V">~</button>
+          <button class="bb" data-tech="ghost" data-tip="โกสโน้ต|O">( )</button>
+          <button class="bb" data-te="dead" data-tip="โน้ตบอด|X">x</button>
+          <button class="bb" data-tech="harm" data-tip="ฮาร์โมนิก|Y">&lt;&gt;</button>
+          <button class="bb" data-tech="tap" data-tip="แท็ป|T">T</button>
+          <button class="bb" data-tech="tie" data-tip="โยงเสียงจากโน้ตก่อนหน้า (Tie)|L">Tie</button>
+          <button class="bb" data-btech="pm" data-tip="ปาล์มมิวต์|P">P.M.</button>
+          <button class="bb" data-btech="ring" data-tip="Let ring|I">let ring</button>
+        </div><div class="te-row hide" id="te-bend"></div></div>
+        <div class="te-g"><div class="te-row">
+          <button class="bb" data-te="ins" data-tip="เพิ่มบีทหลังเคอร์เซอร์|⌃+">＋บีท</button>
+          <button class="bb" data-te="delbeat" data-tip="ลบบีท (หรือบีทที่คลุมไว้)|⌘−">−บีท</button>
+          <button class="bb" data-te="addbar" data-tip="เพิ่มห้องว่างหลังห้องนี้|⌘+ หรือ ⌘Enter">＋ห้อง</button>
+          <button class="bb" data-te="delbar" data-tip="ลบห้องนี้ (หรือห้องที่คลุมไว้)|⌃− หรือ ⌘⌫">−ห้อง</button>
+          <button class="bb" data-te="split" data-tip="ขึ้นห้องใหม่หลังบีทนี้">| ห้องใหม่</button>
           <button class="bb" data-te="merge" data-tip="รวมกับห้องถัดไป">รวมห้อง</button>
           <button class="bb" data-te="ts" data-tip="อัตราจังหวะของห้องนี้">4/4</button>
-          <button class="bb" data-te="rs" data-tip="Repeat Open|เริ่มท่อนวนซ้ำที่ห้องนี้">|:</button>
-          <button class="bb" data-te="re" data-tip="Repeat Close|จบท่อนวนซ้ำที่ห้องนี้ ใส่จำนวนรอบได้">:|</button>
+          <button class="bb" data-te="rs" data-tip="Repeat Open|[">|:</button>
+          <button class="bb" data-te="re" data-tip="Repeat Close|]">:|</button>
           <button class="bb" data-te="alt" data-tip="Alternate ending|ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)">ตอนจบ</button>
-          <span class="bsep"></span>
-          <button class="bb" data-te="selmode" data-tip="คลุมช่วง|แตะจังหวะแรก กดปุ่มนี้ แล้วเลื่อน/แตะจังหวะสุดท้าย">คลุมช่วง</button>
-          <button class="bb" data-te="phrase" data-tip="กำหนดช่วงที่คลุมเป็น 1 วลี|ใช้คำนวณย้ายสายตอน Transpose">กำหนดเป็นวลี</button>
-          <button class="bb" data-te="unphrase" data-tip="ยกเลิกวลีที่เคอร์เซอร์อยู่">ลบวลี</button>
-          <span class="bsep"></span>
+        </div></div>
+        <div class="te-g"><div class="te-row">
           <button class="bb" data-te="copy" data-tip="คัดลอก|⌘C">คัดลอก</button>
           <button class="bb" data-te="cut" data-tip="ตัด|⌘X">ตัด</button>
           <button class="bb" data-te="paste" data-tip="วางแทรกหลังเคอร์เซอร์|⌘V">วาง</button>
-        </div>
+          <button class="bb" data-te="clear" data-tip="ลบโน้ตทั้งหมดในบีทที่คลุม|⌫">ลบโน้ต</button>
+          <button class="bb" data-te="selmode" data-tip="คลุมช่วง|เริ่มคลุมที่บีทนี้ แล้วเลื่อน/แตะบีทสุดท้าย">คลุมช่วง</button>
+          <button class="bb" data-te="selall" data-tip="คลุมทั้งบล็อก|⌘A">คลุมทั้งหมด</button>
+          <span class="bsep"></span>
+          <button class="bb" data-te="phrase" data-tip="กำหนดช่วงที่คลุมเป็น 1 วลี|ใช้คำนวณย้ายสายตอน Transpose">กำหนดเป็นวลี</button>
+          <button class="bb" data-te="unphrase" data-tip="ยกเลิกวลีที่เคอร์เซอร์อยู่">ลบวลี</button>
+        </div></div>
       </div>`;
     document.body.appendChild(d);
     d.addEventListener('click', onClick);
@@ -101,6 +105,13 @@
     svg.addEventListener('touchstart', onTouchStart, { passive: true });
     svg.addEventListener('touchmove', onTouchMove, { passive: false });
     svg.addEventListener('touchend', onTouchEnd);
+    svg.addEventListener('contextmenu', e => {
+      e.preventDefault(); const h = hitAt(e.clientX, e.clientY);
+      if (h && !(selRange() && h.i >= selRange()[0] && h.i <= selRange()[1])) { st.anchor = null; st.cur.i = h.i; st.cur.s = h.s; st.digit = null; }
+      render(); openPal(e.clientX, e.clientY);
+    });
+    // close the palette on a press anywhere else (its own buttons keep it open)
+    d.addEventListener('pointerdown', e => { if (!$('#te-pal').hidden && !e.target.closest('#te-pal,[data-te="pal"]') && e.button !== 2) closePal(); }, true);
     document.addEventListener('keydown', onKey, true);
   }
 
@@ -123,13 +134,13 @@
   function render() {
     const host = $('#te-svg'), w = Math.max(320, $('#te-body').clientWidth - 28);
     const f = flat(), cb = f[st.cur.i], r = selRange();
-    const L = V.layout(st.block, { width: w, scale: 1.25, time: st.opts.time, phrases: true, cursor: { beat: cb.beat.id, s: st.cur.s }, sel: r ? [f[r[0]].beat.id, f[r[1]].beat.id] : null });
+    const L = V.layout(st.block, { width: w, scale: 1.25, time: st.opts.time, phrases: true, check: true, cursor: { beat: cb.beat.id, s: st.cur.s }, sel: r ? [f[r[0]].beat.id, f[r[1]].beat.id] : null });
     st.L = L; host.innerHTML = V.toSVG(L);
     // control states
     const b = cb.beat, n = noteAt();
-    $('#te-durs').innerHTML = DURS.map(d => `<button class="bb${b.dur === d ? ' on' : ''}" data-dur="${d}" data-tip="${DUR_NAME[d]}">${noteIcon(d)}</button>`).join('') +
-      `<button class="bb${b.dot ? ' on' : ''}" data-te="dot" data-tip="โน้ตประจุด">•</button><button class="bb${b.tup === 3 ? ' on' : ''}" data-te="tup" data-tip="สามพยางค์ (Triplet)">3</button>` +
-      `<button class="bb${!b.notes.length ? ' on' : ''}" data-te="rest" data-tip="ตัวหยุด (ลบทุกโน้ตในจังหวะนี้)">ตัวหยุด</button>`;
+    $('#te-durs').innerHTML = DURS.map(d => `<button class="bb${b.dur === d ? ' on' : ''}" data-dur="${d}" data-tip="${DUR_NAME[d]}|+ สั้นลง · − ยาวขึ้น">${noteIcon(d)}</button>`).join('') +
+      `<button class="bb${b.dot ? ' on' : ''}" data-te="dot" data-tip="โน้ตประจุด|.">•</button><button class="bb${b.tup === 3 ? ' on' : ''}" data-te="tup" data-tip="สามพยางค์ (Triplet)|/">3</button>` +
+      `<button class="bb${!b.notes.length ? ' on' : ''}" data-te="rest" data-tip="ตัวหยุด (ลบทุกโน้ตในบีทนี้)|R">ตัวหยุด</button>`;
     document.querySelectorAll('#te-tech [data-tech]').forEach(x => x.classList.toggle('on', !!(n && n[x.dataset.tech])));
     document.querySelectorAll('#te-tech [data-btech]').forEach(x => x.classList.toggle('on', !!b[x.dataset.btech]));
     $('[data-te="bend"]').classList.toggle('on', !!(n && n.bend));
@@ -146,6 +157,9 @@
     renderBend(n);
     const lab = T.STRING_LABELS[T.tuningName(st.opts.tuning)][st.cur.s - 1];
     $('#te-info').textContent = `ห้อง ${cb.bar + 1} · จังหวะ ${cb.k + 1} · สาย ${st.cur.s} (${lab})` + (r ? ` · คลุม ${r[1] - r[0] + 1} จังหวะ` : '') + (T.phraseAt(st.block, b.id) ? ' · อยู่ในวลีที่กำหนดเอง' : '');
+    const fl = T.barFill(st.block, st.opts.time)[cb.bar];
+    if (!T.barOk(fl)) $('#te-info').textContent += ` · ห้องนี้${fl.have > fl.need ? 'เกิน' : 'ยังไม่ครบ'} (${+fl.have.toFixed(2)}/${fl.need} ตัวดำ)`;
+    if (!$('#te-pal').hidden) placePal();
     const h = L.beatPos.get(cb.beat.id); if (h) { const body = $('#te-body'), y = h.top; if (y < body.scrollTop || y + 120 > body.scrollTop + body.clientHeight) body.scrollTop = Math.max(0, y - 20); }
   }
   function renderBend(n) {
@@ -171,8 +185,9 @@
     st.digit = null;
     if (di) {
       const f = flat();
-      if (st.cur.i + di >= f.length) {      // past the end → new beat (same length) in the last bar
-        change(() => { const last = st.block.bars[st.block.bars.length - 1]; last.beats.push(T.mkBeat(f[f.length - 1].beat.dur)); });
+      if (st.cur.i + di >= f.length) {      // past the end → new beat (same length): in a new bar once the last bar is full
+        const fl = T.barFill(st.block, st.opts.time), full = fl[fl.length - 1].have >= fl[fl.length - 1].need - 1e-6;
+        change(() => { const nb = T.mkBeat(f[f.length - 1].beat.dur); if (full) st.block.bars.push({ ts: null, beats: [nb] }); else st.block.bars[st.block.bars.length - 1].beats.push(nb); });
       }
       st.cur.i = Math.max(0, Math.min(flat().length - 1, st.cur.i + di));
     }
@@ -254,6 +269,7 @@
     dup: () => { const c = grab(), r = selRange(); if (r) st.cur.i = r[1]; insertClip(c); },
     selall: () => { st.anchor = 0; st.cur.i = flat().length - 1; render(); },
     keys: () => { $('#te-keys').classList.toggle('hide'); },
+    pal: () => { if ($('#te-pal').hidden) openPal(); else closePal(); },
     'ascii-replace': () => ascii(false), 'ascii-append': () => ascii(true)
   };
   /** beats of the selection (or the cursor beat), with bar / k */
@@ -291,7 +307,7 @@
     change(() => { const m = noteAt(); m.s = ns; m.f = f; curBeat().beat.notes.sort((a, c) => a.s - c.s); st.cur.s = ns; });
   }
   function jumpBar(d) {
-    const f = flat(), c = f[st.cur.i], b = d < 0 && c.k > 0 ? c.bar : c.bar + d;   // ⌘← goes to the start of this bar first
+    const f = flat(), c = f[st.cur.i], b = (d < 0 && c.k > 0) || d === 0 ? c.bar : c.bar + d;   // ⌘← goes to the start of this bar first
     if (b < 0 || b >= st.block.bars.length) return;
     st.cur.i = f.findIndex(x => x.bar === b); st.anchor = null; st.digit = null; render();
   }
@@ -357,7 +373,11 @@
   }
   function onTouchEnd() {
     if (!tt) return; clearTimeout(tt.timer);
-    if (!drag) { st.anchor = null; st.cur.i = tt.h.i; st.cur.s = tt.h.s; st.digit = null; render(); }
+    if (!drag) {
+      const same = tt.h.i === st.cur.i && tt.h.s === st.cur.s, x = tt.x, y = tt.y;
+      st.anchor = null; st.cur.i = tt.h.i; st.cur.s = tt.h.s; st.digit = null; render();
+      if (same) openPal(x, y);
+    }
     tt = null; drag = null;
   }
   function onKey(e) {
@@ -365,12 +385,17 @@
     const mod = e.metaKey || e.ctrlKey, k = e.key, kl = k.length === 1 ? k.toLowerCase() : k;
     const tech = name => $(`#te-tech [data-tech="${name}"],#te-tech [data-btech="${name}"]`).click();
     if (mod) {
+      const plus = k === '+' || k === '=', minus = k === '-' || k === '_';
       if (kl === 'z') e.shiftKey ? ACT.redo() : ACT.undo();
       else if (kl === 'c') ACT.copy(); else if (kl === 'x') ACT.cut(); else if (kl === 'v') ACT.paste();
       else if (kl === 'a') ACT.selall(); else if (kl === 'd') ACT.dup();
+      // Guitar Pro: ⌃+ insert beat, ⌘− delete beats, ⌘+ insert bar, ⌃− delete bar
+      else if (plus) e.ctrlKey && !e.metaKey ? ACT.ins() : ACT.addbar();
+      else if (minus) e.ctrlKey && !e.metaKey ? ACT.delbar() : ACT.delbeat();
       else if (k === 'Enter') ACT.addbar();
       else if (k === 'Backspace' || k === 'Delete') ACT.delbar();
       else if (k === 'ArrowLeft') jumpBar(-1); else if (k === 'ArrowRight') jumpBar(1);
+      else if (k === 'Home') { st.cur.i = 0; st.anchor = null; render(); }
       else return;
       e.preventDefault(); e.stopPropagation(); return;
     }
@@ -380,17 +405,34 @@
     else if (k === 'ArrowUp') move(0, -1); else if (k === 'ArrowDown') move(0, 1);
     else if (k === 'Backspace' || k === 'Delete') (st.anchor != null ? ACT.clear() : ACT.del());
     else if (kl === 'x') ACT.dead();
-    else if (kl === 'i') ACT.ins();
-    else if (k === '+' || k === '=') stepDur(1); else if (k === '-' || k === '_') stepDur(-1);
-    else if (k === '.') ACT.dot(); else if (kl === 'r') ACT.rest();
-    else if (kl === 'h') tech('hp'); else if (kl === 's') tech('sl'); else if (kl === 'v') tech('vib'); else if (kl === 'g') tech('ghost');
-    else if (kl === 't') tech('tap'); else if (kl === 'p') tech('pm'); else if (kl === 'l') tech('ring'); else if (kl === 'b') ACT.bend();
-    else if (k === 'Escape') { if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
+    // Guitar Pro keys: + shorter, − longer
+    else if (k === '+' || k === '=') stepDur(-1); else if (k === '-' || k === '_') stepDur(1);
+    else if (k === '.' || k === '>') ACT.dot(); else if (k === '/') ACT.tup(); else if (kl === 'r') ACT.rest();
+    else if (kl === 'h') tech('hp'); else if (kl === 's') tech('sl'); else if (kl === 'v') tech('vib'); else if (kl === 'o') tech('ghost');
+    else if (kl === 'y') tech('harm'); else if (kl === 't') tech('tap'); else if (kl === 'l') tech('tie');
+    else if (kl === 'p') tech('pm'); else if (kl === 'i') tech('ring'); else if (kl === 'b') { if ($('#te-pal').hidden) openPal(); ACT.bend(); }
+    else if (k === '[' || k === '{') ACT.rs(); else if (k === ']') ACT.re();
+    else if (k === 'Home') jumpBar(0); else if (k === 'End') { st.cur.i = flat().findIndex(x => x.bar === st.block.bars.length - 1); st.anchor = null; render(); }
+    else if (k === 'Escape') { if (!$('#te-pal').hidden) closePal(); else if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
     else if (k === 'Enter') close(true);
     else return;
     e.preventDefault(); e.stopPropagation();
   }
   const toast = m => (root.FFToast ? root.FFToast(m) : alert(m));
+  /* ---------- tool palette (right click / tap the same beat again / ⋯ on touch) ---------- */
+  let palAt = null;
+  function openPal(x, y) {
+    if (x == null) { const p = st.L && st.L.beatPos.get(curBeat().beat.id), r = $('#te-svg').getBoundingClientRect(); x = p ? r.left + p.cx : innerWidth / 2; y = p ? r.top + p.stB : innerHeight / 2; }
+    palAt = { x, y }; $('#te-pal').hidden = false; render();
+  }
+  function closePal() { $('#te-pal').hidden = true; palAt = null; }
+  function placePal() {
+    const el = $('#te-pal'), w = el.offsetWidth, h = el.offsetHeight, m = 8;
+    let x = palAt.x + 6, y = palAt.y + 10;
+    if (x + w > innerWidth - m) x = Math.max(m, palAt.x - w - 6);
+    if (y + h > innerHeight - m) y = Math.max(m, innerHeight - h - m);
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+  }
 
   function open(block, opts = {}) {
     build();
@@ -404,7 +446,7 @@
   function close(ok) {
     if (!st) return;
     if (!ok && st.undo.length && !confirm('ยกเลิกการแก้ไขแทปนี้?')) return;
-    $('#te').hidden = true; document.body.classList.remove('te-open');
+    closePal(); $('#te').hidden = true; document.body.classList.remove('te-open');
     const s = st; st = null;
     if (ok && s.opts.onDone) s.opts.onDone(s.block);
   }

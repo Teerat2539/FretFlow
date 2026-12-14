@@ -40,6 +40,12 @@
 
   /** length of a beat in quarter notes */
   function beatLen(b) { let q = 4 / b.dur; if (b.dot) q *= 1.5; if (b.tup === 3) q *= 2 / 3; return q; }
+  /** how full each bar is, in quarter notes: [{ have, need }] — have !== need means the bar is short or too long */
+  function barFill(block, songTime) {
+    const sigs = barSigs(block, songTime);
+    return block.bars.map((bar, i) => ({ have: bar.beats.reduce((a, b) => a + beatLen(b), 0), need: sigs[i][0] * 4 / sigs[i][1] }));
+  }
+  const barOk = f => Math.abs(f.have - f.need) < 1e-6;
   function flatBeats(block) { const out = []; block.bars.forEach((bar, bi) => bar.beats.forEach((bt, k) => out.push({ beat: bt, bar: bi, k }))); return out; }
   /** time signature in effect for every bar */
   function barSigs(block, songTime) {
@@ -220,7 +226,7 @@
     return t;
   }
 
-  const api = { MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, flatBeats, barSigs, parseTime,
+  const api = { MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, flatBeats, barSigs, parseTime,
     phraseGroups, phraseAt, transposeBlock, parseAscii, toAscii, noteText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FFTab = api;
 })(typeof window !== 'undefined' ? window : globalThis);

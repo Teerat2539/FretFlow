@@ -15,7 +15,7 @@
   }
   function noteLabel(n) { let t = n.dead ? 'x' : String(n.f); if (n.harm) t = '<' + t + '>'; if (n.ghost) t = '(' + t + ')'; return t; }
 
-  /** opts: { width, scale, time (song time sig), phrases:bool, cursor:{beat, s}, sel:[beatIdA, beatIdB], warn:[] }
+  /** opts: { width, scale, time (song time sig), phrases:bool, cursor:{beat, s}, sel:[beatIdA, beatIdB], warn:[], check:bool (red bars that are short / too long) }
       block.lines = bars in each system ([4,3,4] …), bars after those go block.perLine (default 4) per system.
       Systems are squeezed or stretched sideways to exactly `width` (numbers keep their size), so nothing scrolls. */
   function layout(block, opts = {}) {
@@ -23,7 +23,7 @@
     const G = 12.5 * s, R = 36 * s, GAP = 14 * s, PH = opts.phrases ? 12 * s : 0;
     // space above the staff: tall when a system has bends / P.M. / let ring / vibrato / tap marks
     const tall = ln => ln.some(b => b.bar.beats.some(bt => bt.pm || bt.ring || bt.notes.some(n => n.bend || n.vib || n.tap)));
-    const sigs = T.barSigs(block, opts.time);
+    const sigs = T.barSigs(block, opts.time), fill = opts.check ? T.barFill(block, opts.time) : null;
     // bar widths
     const bars = block.bars.map((bar, bi) => {
       const showTs = bi === 0 || !!bar.ts;
@@ -72,6 +72,11 @@
           bx += w;
         });
         const xe = x + b.nat * k;
+        if (fill && !T.barOk(fill[b.bi])) {
+          P.unshift({ t: 'R', x, y: stT, w: xe - x, h: 5 * G, c: 'err', o: 0.13 });
+          P.push({ t: 'L', x1: x, y1: stT, x2: xe, y2: stT, c: 'err', w: 2 }, { t: 'L', x1: x, y1: stB, x2: xe, y2: stB, c: 'err', w: 2 });
+          P.push({ t: 'T', x: x + 24 * s, y: stT - 14 * s, s: fill[b.bi].have > fill[b.bi].need ? 'เกิน' : 'ไม่ครบ', size: 9 * s, c: 'err', a: 's', f: 'ui', w: 700 });
+        }
         if (b.bar.re) { repeatSign(P, xe, stT, G, s, -1); if (b.bar.re > 2) P.push({ t: 'T', x: xe - 2 * s, y: stT - 14 * s, s: 'x' + b.bar.re, size: 10 * s, c: 'fg', a: 'e', f: 'num', w: 700 }); }
         barPos[b.bi] = { x0: x, x1: xe, li, y: stT - lineA[li] + 8 * s };
         x = xe;
@@ -275,7 +280,7 @@
 
   /* ---------- painters ---------- */
   const FONT = { num: NUM_FONT, serif: SERIF, ui: 'sans-serif' };
-  const cssColor = { fg: 'var(--tab-fg)', num: 'var(--tab-num)', muted: 'var(--tab-line)', acc: 'var(--accent)', bg: 'var(--tab-bg)' };
+  const cssColor = { fg: 'var(--tab-fg)', num: 'var(--tab-num)', muted: 'var(--tab-line)', acc: 'var(--accent)', bg: 'var(--tab-bg)', err: 'var(--danger)' };
   const r2 = v => Math.round(v * 100) / 100;
   function toSVG(L, cls = '') {
     let h = `<svg class="tabsvg ${cls}" xmlns="http://www.w3.org/2000/svg" width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}">`;
