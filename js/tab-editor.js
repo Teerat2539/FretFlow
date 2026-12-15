@@ -608,19 +608,18 @@
   }
   /** notes a note tool works on: every note in the selection (not muted ones), else the note under the cursor */
   function tgtNotes() { return st.anchor != null ? selBeats().flatMap(b => b.notes.filter(n => !n.dead)) : [noteAt()].filter(Boolean); }
-  /** every selected note to the next string up / down, same pitch; notes that can't go (edge, string taken, fret out of 0–24) stay */
+  /** every selected note to the next string up / down, same pitch. A beat moves as one shape (a chord keeps its strings
+      together); a beat that can't (edge string, fret out of 0–24) stays where it is */
   function moveStrings(ds) {
     const tu = st.opts.tuning; let moved = 0, kept = 0;
     change(() => selBeats().forEach(b => {
-      b.notes.slice().sort((a, c) => (c.s - a.s) * ds).forEach(n => {   // the note nearest the target edge moves first, so it frees its string
-        const ns = n.s + ds, f = n.f + T.openPitch(tu, n.s) - T.openPitch(tu, ns);
-        if (ns < 1 || ns > 6 || (!n.dead && (f < 0 || f > 24)) || b.notes.some(x => x.s === ns)) { kept++; return; }
-        n.s = ns; if (!n.dead) n.f = f; moved++;
-      });
-      b.notes.sort((a, c) => a.s - c.s);
+      if (!b.notes.length) return;
+      const to = b.notes.map(n => ({ n, s: n.s + ds, f: n.dead ? n.f : n.f + T.openPitch(tu, n.s) - T.openPitch(tu, n.s + ds) }));
+      if (to.some(x => x.s < 1 || x.s > 6 || x.f < 0 || x.f > 24)) { kept++; return; }
+      to.forEach(x => { x.n.s = x.s; x.n.f = x.f; }); moved++;
     }));
     if (moved) st.cur.s = Math.max(1, Math.min(6, st.cur.s + ds));
-    if (kept) toast(kept + ' โน้ตย้ายสายไม่ได้ คงไว้ที่เดิม'); render();
+    if (kept) toast(kept + ' บีทย้ายสายไม่ได้ คงไว้ที่เดิม'); render();
   }
   /** selected beats' notes up / down by n semitones on the same strings (out of 0–24 is kept and shown orange, to fix by hand) */
   function shiftPitch(n) {
