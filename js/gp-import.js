@@ -1,4 +1,4 @@
-/* FretFlow — Guitar Pro import (computer only). Loads vendor/alphaTab.min.js on first use (MPL-2.0),
+/* FretFlow — Guitar Pro import. Loads vendor/alphaTab.min.js on first use (MPL-2.0),
    reads .gp / .gpx / .gp3 / .gp4 / .gp5, then: pick a track → cover the bars on the drawn tab → one tab block.
    alphaTab numbers strings from the lowest (1) up; FretFlow uses 1 = high e. */
 (function (root) {
@@ -185,7 +185,7 @@
       } catch (e) { toast('อ่านไฟล์ไม่ได้: ' + (e && e.message || e)); return false; }
     };
     function browse() {
-      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.gp,.gpx,.gp3,.gp4,.gp5';
+      const inp = document.createElement('input'); inp.type = 'file'; if (!matchMedia('(pointer: coarse)').matches) inp.accept = '.gp,.gpx,.gp3,.gp4,.gp5';   // iPad greys out .gp files it doesn't know: no filter there
       inp.onchange = async () => {
         const fl = inp.files[0]; if (!fl) return;
         toast('กำลังอ่าน ' + fl.name + '…');

@@ -277,6 +277,8 @@
     B.bars.forEach((b, i) => { if (!b.beats.length) b.beats = T.restBar(T.barSigs(B, st.opts.time)[i]).beats; });
     if (!B.bars.length) B.bars = [{ ts: null, beats: [T.mkBeat(4)] }];
     T.syncHarm(B, st.opts.time);
+    // a tied note always sounds the fret of the note it continues (change the first one, the tied ones follow)
+    for (const o of [B, H]) { if (!o) continue; const last = {}; T.flatBeats(o).forEach(({ beat }) => beat.notes.forEach(n => { if (n.tie && last[n.s] && !n.dead) n.f = last[n.s].f; last[n.s] = n; })); }
     for (const o of [B, H]) { if (!o) continue; const ids = new Set(T.flatBeats(o).map(x => x.beat.id)); o.phrases = (o.phrases || []).filter(p => ids.has(p.a) && ids.has(p.b)); }
     st.cur.i = Math.max(0, Math.min(st.cur.i, flat().length - 1));
   }
@@ -362,7 +364,7 @@
     change(() => {
       const b = curBeat().beat; let n = b.notes.find(x => x.s === st.cur.s);
       if (!n) { n = { s: st.cur.s, f }; b.notes.push(n); b.notes.sort((a, c) => a.s - c.s); }
-      n.f = f; delete n.dead;
+      n.f = f; delete n.dead; delete n.tie;   // a typed fret is a new note, not a tied one
     });
     st.digit = { t: now, i: st.cur.i, s: st.cur.s };
   }
@@ -479,7 +481,7 @@
       const m = /^\s*(\d{1,2})\s*\/\s*(1|2|4|8|16)\s*$/.exec(v); if (!m) return alert('รูปแบบไม่ถูกต้อง เช่น 4/4');
       change(() => { bar.ts = [+m[1], +m[2]]; const prev = bi ? T.barSigs(st.block, st.opts.time)[bi - 1] : T.parseTime(st.opts.time); if (bi && prev[0] === bar.ts[0] && prev[1] === bar.ts[1]) bar.ts = null; });
     },
-    selmode: () => { st.anchor = st.anchor == null ? st.cur.i : null; render(); },
+    selmode: () => { st.anchor = st.anchor == null ? st.cur.i : null; st.sticky = st.anchor != null; render(); },
     phrase: () => { const r = selRange(); if (!r) return; const f = flat(); change(() => { const o = vc(), a = f[r[0]].beat.id, b = f[r[1]].beat.id; o.phrases = (o.phrases || []).filter(p => !T.phraseAt({ bars: o.bars, phrases: [p] }, a) && !T.phraseAt({ bars: o.bars, phrases: [p] }, b)); o.phrases.push({ a, b }); st.anchor = null; }); },
     unphrase: () => { const id = curBeat().beat.id, o = vc(), p = T.phraseAt(o, id); if (p) change(() => { o.phrases = o.phrases.filter(x => x !== p); }); },
     harm: () => change(() => { st.block.harm = { bars: [], phrases: [] }; T.syncHarm(st.block, st.opts.time); setVoice(1, 1); }),
@@ -506,11 +508,11 @@
       clip = c;
       change(() => {
         if (c.bars) delBars(new Set(selFlat().map(x => x.bar)));
-        else vc().bars.forEach(b => { b.beats = b.beats.filter(x => !ids.has(x.id)); });
-        st.anchor = null; st.cur.i = r0;   // the beat that followed the cut (fixup clamps)
+        else vc().bars.forEach(b => b.beats.forEach(x => { if (ids.has(x.id)) toRest(x); }));   // beats → rests of the same length, the bar keeps its time
+        st.anchor = null; st.cur.i = r0;
       });
     },
-    paste: () => { if (clip) insertClip(clip); },
+    paste: () => { if (!clip) return; const r = selRange(); if (r || !curBeat().beat.notes.length) replaceClip(clip, r || [st.cur.i, st.cur.i]); else insertClip(clip); },
     dup: () => { const c = grab(), r = selRange(); if (r) st.cur.i = r[1]; insertClip(c); },
     selall: () => { st.anchor = 0; st.cur.i = flat().length - 1; render(); },
     keys: () => { $('#te-keys').classList.toggle('hide'); },
@@ -538,6 +540,28 @@
         st.cur.i = flat().findIndex(x => x.bar === bi + 1);
       } else {
         const nb = c.beats.map(fresh); bar.beats.splice(k + 1, 0, ...nb);
+        st.cur.i = flat().findIndex(x => x.beat.id === nb[0].id);
+      }
+      st.anchor = null;
+    });
+  }
+  const toRest = b => { Object.keys(b).forEach(k => { if (!['id', 'dur', 'dot', 'tup'].includes(k)) delete b[k]; }); b.notes = []; };
+  /** paste over the covered beats (or the rest under the cursor): they go, the clipboard takes their place */
+  function replaceClip(c, [i0, i1]) {
+    const sf = flat().slice(i0, i1 + 1), a = sf[0], z = sf[sf.length - 1];
+    const whole = a.k === 0 && z.k === vc().bars[z.bar].beats.length - 1;
+    change(() => {
+      if (c.bars && whole) {   // whole bars over whole bars: this line's bars swap, the other line keeps its own
+        const n = z.bar - a.bar + 1, nb = c.bars.map(b => Object.assign(T.clone(b), { beats: b.beats.map(fresh) }));
+        if (st.v) nb.forEach(b => { b.ts = null; delete b.rs; delete b.re; delete b.alt; });
+        vc().bars.splice(a.bar, n, ...nb);
+        if (nb.length > n) insOther(a.bar + n, nb.length - n);
+        else if (nb.length < n) others().forEach(o => o.bars.splice(a.bar + nb.length, n - nb.length));
+        st.cur.i = flat().findIndex(x => x.bar === a.bar);
+      } else {
+        const ids = new Set(sf.map(x => x.beat.id)), nb = (c.bars ? c.bars.flatMap(b => b.beats) : c.beats).map(fresh);
+        vc().bars.forEach(b => { b.beats = b.beats.filter(x => !ids.has(x.id)); });
+        vc().bars[a.bar].beats.splice(a.k, 0, ...nb);
         st.cur.i = flat().findIndex(x => x.beat.id === nb[0].id);
       }
       st.anchor = null;
@@ -652,7 +676,7 @@
     }
     tt = null; drag = null;
   }
-  function onKey(e) {
+  function onKey(e) {   // a plain ←/→ ends a ⇧ selection; one started with the คลุมช่วง button stays (st.sticky)
     if (!st || $('#te').hidden || /textarea|input/i.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey, k = e.key, kl = k.length === 1 ? k.toLowerCase() : k;
     const tech = name => $(`#te-pal [data-nt="${name}"],#te-pal [data-bt="${name}"]`).click();
@@ -673,7 +697,7 @@
     }
     if (/^[0-9]$/.test(k)) { typeDigit(+k); }
     else if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) moveString(k === 'ArrowUp' ? -1 : 1);
-    else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (e.shiftKey && st.anchor == null) st.anchor = st.cur.i; else if (!e.shiftKey && st.anchor != null && !$('[data-te="selmode"]').classList.contains('on')) st.anchor = null; move(k === 'ArrowLeft' ? -1 : 1, 0); }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (e.shiftKey && st.anchor == null) { st.anchor = st.cur.i; st.sticky = false; } else if (!e.shiftKey && st.anchor != null && !st.sticky) st.anchor = null; move(k === 'ArrowLeft' ? -1 : 1, 0); }
     else if (k === 'ArrowUp') move(0, -1); else if (k === 'ArrowDown') move(0, 1);
     else if (k === 'Backspace' || k === 'Delete') (st.anchor != null ? ACT.clear() : ACT.del());
     else if (kl === 'x') ACT.dead();
