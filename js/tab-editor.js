@@ -415,7 +415,7 @@
     cancel: () => close(false), done: () => close(true),
     left: () => move(-1, 0), right: () => move(1, 0), up: () => move(0, -1), down: () => move(0, 1),
     del: () => change(() => { const b = curBeat().beat; b.notes = b.notes.filter(n => n.s !== st.cur.s); }),
-    dead: () => change(() => { const b = curBeat().beat; let n = b.notes.find(x => x.s === st.cur.s); if (!n) { n = { s: st.cur.s, f: 0 }; b.notes.push(n); b.notes.sort((a, c) => a.s - c.s); } n.dead = !n.dead; }),
+    dead: () => st.anchor != null ? change(() => { const ms = selBeats().flatMap(b => b.notes), off = ms.every(m => m.dead); ms.forEach(m => { m.dead = !off; }); }) : change(() => { const b = curBeat().beat; let n = b.notes.find(x => x.s === st.cur.s); if (!n) { n = { s: st.cur.s, f: 0 }; b.notes.push(n); b.notes.sort((a, c) => a.s - c.s); } n.dead = !n.dead; }),
     rest: () => change(() => selBeats().forEach(b => { b.notes = []; })),
     dot: () => { const on = curBeat().beat.dot !== 1; change(() => selBeats().forEach(b => { b.dot = on ? 1 : 0; if (on) b.tup = 0; })); },
     ddot: () => { const on = curBeat().beat.dot !== 2; change(() => selBeats().forEach(b => { b.dot = on ? 2 : 0; if (on) b.tup = 0; })); },
@@ -606,6 +606,8 @@
     if (curBeat().beat.notes.some(x => x.s === ns)) return toast('สาย ' + ns + ' มีโน้ตอยู่แล้ว');
     change(() => { const m = noteAt(); m.s = ns; m.f = f; curBeat().beat.notes.sort((a, c) => a.s - c.s); st.cur.s = ns; });
   }
+  /** notes a note tool works on: every note in the selection (not muted ones), else the note under the cursor */
+  function tgtNotes() { return st.anchor != null ? selBeats().flatMap(b => b.notes.filter(n => !n.dead)) : [noteAt()].filter(Boolean); }
   /** every selected note to the next string up / down, same pitch; notes that can't go (edge, string taken, fret out of 0–24) stay */
   function moveStrings(ds) {
     const tu = st.opts.tuning; let moved = 0, kept = 0;
@@ -665,8 +667,8 @@
     if (t.dataset.dur) { const d = +t.dataset.dur; return change(() => selBeats().forEach(b => { b.dur = d; })); }
     if (t.dataset.sub) { st.sub = st.sub === t.dataset.sub ? null : t.dataset.sub; return render(); }
     if (t.dataset.nt) {
-      const [k, v] = tv(t.dataset.nt), n = noteAt(); if (!n) return toast('ใส่ตัวเลขที่สายนี้ก่อน');
-      return change(() => { const m = noteAt(); if (m[k] === v) delete m[k]; else m[k] = v; if (k === 'hp' && m.hp) delete m.sl; if (k === 'sl' && m.sl) delete m.hp; });
+      const [k, v] = tv(t.dataset.nt); if (!tgtNotes().length) return toast(st.anchor != null ? 'ช่วงที่คลุมไม่มีโน้ต' : 'ใส่ตัวเลขที่สายนี้ก่อน');
+      return change(() => { const ms = tgtNotes(), off = ms.every(m => m[k] === v); ms.forEach(m => { if (off) delete m[k]; else m[k] = v; if (k === 'hp' && m.hp) delete m.sl; if (k === 'sl' && m.sl) delete m.hp; }); });
     }
     if (t.dataset.bt) { const [k, v] = tv(t.dataset.bt), off = curBeat().beat[k] === v; return change(() => selBeats().forEach(b => { if (off) delete b[k]; else b[k] = v; })); }
     if (t.dataset.tupv != null) return setTup(+t.dataset.tupv);
@@ -675,8 +677,8 @@
     if (t.dataset.wbv != null) { const a = +t.dataset.wbv, w = curBeat().beat.wb; if (a) st.lastWb = a; return setBeat('wb', a ? { amt: a, ...(w && w.dip ? { dip: true } : {}) } : 0); }
     if (t.dataset.wbdip != null) { const w = curBeat().beat.wb || { amt: st.lastWb || -1 }; return setBeat('wb', w.dip ? { amt: w.amt } : { amt: w.amt, dip: true }); }
     if (t.dataset.gl != null) { const l = t.dataset.gl; return change(() => { const n = noteAt(); if (!n || !n.grace) return; if (l === 'x') delete n.grace; else if (l) n.grace.l = l; else delete n.grace.l; }); }
-    if (t.dataset.bamt != null) { const a = +t.dataset.bamt; return change(() => { const n = noteAt(); if (!n) return; if (!a) delete n.bend; else n.bend = { amt: a, type: (n.bend && n.bend.type) || 'b' }; }); }
-    if (t.dataset.btype) { const ty = t.dataset.btype; return change(() => { const n = noteAt(); if (!n) return; n.bend = { amt: (n.bend && n.bend.amt) || 1, type: ty }; }); }
+    if (t.dataset.bamt != null) { const a = +t.dataset.bamt; return change(() => tgtNotes().forEach(n => { if (!a) delete n.bend; else n.bend = { amt: a, type: (n.bend && n.bend.type) || 'b' }; })); }
+    if (t.dataset.btype) { const ty = t.dataset.btype; return change(() => tgtNotes().forEach(n => { n.bend = { amt: (n.bend && n.bend.amt) || 1, type: ty }; })); }
   }
   function hitAt(cx, cy) {
     if (!st.L) return null;
