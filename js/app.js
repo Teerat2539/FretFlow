@@ -1899,7 +1899,7 @@ function openTabEditor(si, id, opt = {}) {
   const s = song.sections[si]; if (!s) return;
   const blk = id ? findTab(si, id) : opt.block || FFTab.mkBlock(); if (!blk) return;
   ta.blur(); closeAllPops();
-  FFTabEditor.open(blk, { tuning: song.meta.tuning, time: song.meta.time, text: opt.text, title: 'แทป · ' + (displayNames(song)[si] || 'ไม่ระบุท่อน'),
+  FFTabEditor.open(blk, { tuning: song.meta.tuning, time: song.meta.time, tempo: song.meta.tempo, capo: song.meta.capo, text: opt.text, title: 'แทป · ' + (displayNames(song)[si] || 'ไม่ระบุท่อน'),
     onDone: nb => edit('tab', () => { const t = s.tabs || (s.tabs = []); const k = t.findIndex(b => b.id === nb.id); if (k >= 0) t[k] = nb; else t.push(nb); }) });
 }
 function addTabBlock(si, blk) { edit('tab', () => { const s = song.sections[si]; (s.tabs || (s.tabs = [])).push(blk); s.collapsed = false; }); }

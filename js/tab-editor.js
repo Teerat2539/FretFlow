@@ -31,7 +31,8 @@
     <span>P I</span>P.M. · let ring <span>[ ]</span>Repeat Open / Close
     <span>G E Q W</span>grace note · trill · ดีดรัว · whammy <span>A ⇧A K F</span>accent · heavy accent · staccato · fermata
     <span>D U</span>ดีดลง / ดีดขึ้น <span>⇧S ⇧V ⇧Y</span>legato slide · vibrato กว้าง · A.H.
-    <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ <span>Enter</span>เสร็จ</div>`;
+    <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ <span>Enter</span>เล่น / หยุด <span>Space</span>บีทถัดไป (ห้องยังไม่ครบ = เติมตัวหยุด)
+    <div class="sub">เสียงกีตาร์: FluidR3_GM soundfont (Frank Wen, gleitz/midi-js-soundfonts) · CC BY 3.0</div></div>`;
   const BENDS = [['b', 'ดันสาย'], ['br', 'ดันแล้วปล่อย'], ['pb', 'พรีเบนด์'], ['pbr', 'พรีเบนด์แล้วปล่อย']];
   const AMTS = [[0.5, '½'], [1, 'full'], [1.5, '1½'], [2, '2']];
 
@@ -215,6 +216,9 @@
         <b class="te-title">แก้ไขแทป</b>
         <div class="seg" id="te-mode"><button data-temode="grid" class="on">ตาราง</button><button data-temode="text">วางแทป ASCII</button></div>
         <span class="sp"></span>
+        <button class="mini ic" data-te="play" id="te-play" data-tip="เล่น / หยุด จากเคอร์เซอร์|Enter"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 5v14l12-7z"/></svg></button>
+        <button class="mini ic" data-te="metro" id="te-metro" data-tip="เมโทรนอม เปิด/ปิด"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3h6l4 18H5z"/><path d="M12 15l5-8"/><path d="M7 15h10"/></svg></button>
+        <select class="mini te-sound" id="te-sound" data-tip="เสียงกีตาร์ (FluidR3_GM · CC BY 3.0)"><option value="clean">ไฟฟ้าใส</option><option value="drive">ไฟฟ้าแตก</option><option value="steel">โปร่ง</option><option value="nylon">ไนล่อน</option></select>
         <button class="mini ic" data-te="undo" data-tip="ย้อนกลับ|⌘Z"><span class="ms" data-fb="↶">undo</span></button>
         <button class="mini ic" data-te="redo" data-tip="ทำซ้ำ|⌘⇧Z"><span class="ms" data-fb="↷">redo</span></button>
         <button class="mini desk" data-te="keys" data-tip="คีย์ลัดทั้งหมด">คีย์ลัด</button>
@@ -266,7 +270,17 @@
   const noteAt = () => { const b = curBeat(); return b && b.beat.notes.find(n => n.s === st.cur.s); };
   function selRange() { if (st.anchor == null) return null; const a = Math.min(st.anchor, st.cur.i), b = Math.max(st.anchor, st.cur.i); return [a, b]; }
   const selBeats = () => { const r = selRange(), f = flat(); return r ? f.slice(r[0], r[1] + 1).map(x => x.beat) : [curBeat().beat]; };
-  function change(fn) { st.undo.push(JSON.stringify(st.block)); if (st.undo.length > 200) st.undo.shift(); st.redo = []; fn(); fixup(); render(); }
+  function playPrefs(v) {
+    try { if (v) localStorage.setItem('fretflow:tabplay', JSON.stringify(v)); return v || JSON.parse(localStorage.getItem('fretflow:tabplay')) || { sound: 'clean', metro: false }; } catch (e) { return { sound: 'clean', metro: false }; }
+  }
+  function playStop() { if (!st || !st.playing) return; st.playing = false; root.FFTabPlay.stop(); $('#te-play').classList.remove('on'); }
+  function scrollCur() {   // keep the playing beat in view
+    const p = st.L && st.L.beatPos.get(curBeat().beat.id), body = $('#te-body'); if (!p) return;
+    const y = $('#te-svg').offsetTop + p.stT, x = $('#te-svg').offsetLeft + p.cx;
+    if (y < body.scrollTop + 20 || y + 120 > body.scrollTop + body.clientHeight) body.scrollTop = y - body.clientHeight / 3;
+    if (x < body.scrollLeft || x > body.scrollLeft + body.clientWidth - 40) body.scrollLeft = x - 40;
+  }
+  function change(fn) { playStop(); st.undo.push(JSON.stringify(st.block)); if (st.undo.length > 200) st.undo.shift(); st.redo = []; fn(); fixup(); render(); }
   function fixup() {
     const B = st.block, H = B.harm;
     if (!H) st.v = 0;
@@ -371,7 +385,14 @@
   function move(di, ds) {
     st.digit = null;
     if (di) {
-      const f = flat();
+      const f = flat(), cb = f[st.cur.i], fl0 = di > 0 && fillOf()[cb.bar];
+      // → on the last beat of a short bar: add a rest (same length, or the longest that still fits) before leaving the bar
+      if (fl0 && !fl0.pickup && (!f[st.cur.i + 1] || f[st.cur.i + 1].bar !== cb.bar) && fl0.need - fl0.have > 1e-6) {
+        const left = fl0.need - fl0.have, b0 = cb.beat;
+        let nb = Object.assign(T.mkBeat(b0.dur), { dot: b0.dot, tup: b0.tup });
+        if (T.beatLen(nb) > left + 1e-6) { const d = [1, 2, 4, 8, 16, 32, 64].find(x => 4 / x <= left + 1e-6); nb = d && T.mkBeat(d); }
+        if (nb) { change(() => { vc().bars[cb.bar].beats.push(nb); }); st.cur.i++; render(); return; }
+      }
       if (st.cur.i + di >= f.length) {      // past the end → new beat (same length): in a new bar once the last bar is full
         const fl = fillOf(), full = fl[fl.length - 1].have >= fl[fl.length - 1].need - 1e-6;
         change(() => { const nb = T.mkBeat(f[f.length - 1].beat.dur), V0 = vc(); if (full) { V0.bars.push({ ts: null, beats: [nb] }); insOther(V0.bars.length - 1, 1); } else V0.bars[V0.bars.length - 1].beats.push(nb); });
@@ -481,6 +502,14 @@
       const m = /^\s*(\d{1,2})\s*\/\s*(1|2|4|8|16)\s*$/.exec(v); if (!m) return alert('รูปแบบไม่ถูกต้อง เช่น 4/4');
       change(() => { bar.ts = [+m[1], +m[2]]; const prev = bi ? T.barSigs(st.block, st.opts.time)[bi - 1] : T.parseTime(st.opts.time); if (bi && prev[0] === bar.ts[0] && prev[1] === bar.ts[1]) bar.ts = null; });
     },
+    play: () => {
+      if (st.playing) return playStop();
+      const P = root.FFTabPlay, pr = playPrefs(); st.playing = true; $('#te-play').classList.add('on');
+      P.play(st.block, { tuning: st.opts.tuning, time: st.opts.time, tempo: st.opts.tempo, capo: st.opts.capo, sound: pr.sound, metro: pr.metro, voice: st.v, from: curBeat().beat.id,
+        onBeat: id => { if (!st) return; const i = flat().findIndex(x => x.beat.id === id); if (i >= 0) { st.cur.i = i; st.anchor = null; render(); scrollCur(); } },
+        onEnd: playStop }).catch(e => { playStop(); toast(e.message || 'เล่นเสียงไม่ได้'); });
+    },
+    metro: () => { const pr = playPrefs(); pr.metro = !pr.metro; playPrefs(pr); $('#te-metro').classList.toggle('on', pr.metro); if (st.playing) { playStop(); ACT.play(); } },
     selmode: () => { st.anchor = st.anchor == null ? st.cur.i : null; st.sticky = st.anchor != null; render(); },
     phrase: () => { const r = selRange(); if (!r) return; const f = flat(); change(() => { const o = vc(), a = f[r[0]].beat.id, b = f[r[1]].beat.id; o.phrases = (o.phrases || []).filter(p => !T.phraseAt({ bars: o.bars, phrases: [p] }, a) && !T.phraseAt({ bars: o.bars, phrases: [p] }, b)); o.phrases.push({ a, b }); st.anchor = null; }); },
     unphrase: () => { const id = curBeat().beat.id, o = vc(), p = T.phraseAt(o, id); if (p) change(() => { o.phrases = o.phrases.filter(x => x !== p); }); },
@@ -697,6 +726,7 @@
     }
     if (/^[0-9]$/.test(k)) { typeDigit(+k); }
     else if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) moveString(k === 'ArrowUp' ? -1 : 1);
+    else if (k === ' ') { if (st.anchor != null && !st.sticky) st.anchor = null; move(1, 0); }
     else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (e.shiftKey && st.anchor == null) { st.anchor = st.cur.i; st.sticky = false; } else if (!e.shiftKey && st.anchor != null && !st.sticky) st.anchor = null; move(k === 'ArrowLeft' ? -1 : 1, 0); }
     else if (k === 'ArrowUp') move(0, -1); else if (k === 'ArrowDown') move(0, 1);
     else if (k === 'Backspace' || k === 'Delete') (st.anchor != null ? ACT.clear() : ACT.del());
@@ -714,7 +744,7 @@
     else if (k === '[' || k === '{') ACT.rs(); else if (k === ']') ACT.re();
     else if (k === 'Home') jumpBar(0); else if (k === 'End') { st.cur.i = flat().findIndex(x => x.bar === vc().bars.length - 1); st.anchor = null; render(); }
     else if (k === 'Escape') { if (!$('#te-pal').hidden) closePal(); else if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
-    else if (k === 'Enter') close(true);
+    else if (k === 'Enter') ACT.play();
     else return;
     e.preventDefault(); e.stopPropagation();
   }
@@ -739,6 +769,8 @@
     st = { block: T.clone(block), v: 0, cur: { i: 0, s: 3 }, anchor: null, undo: [], redo: [], opts, digit: null };
     fixup();
     $('.te-title').textContent = opts.title || 'แก้ไขแทป';
+    const pr = playPrefs(); $('#te-sound').value = pr.sound; $('#te-metro').classList.toggle('on', !!pr.metro);
+    $('#te-sound').onchange = e => { playPrefs(Object.assign(playPrefs(), { sound: e.target.value })); if (st.playing) { playStop(); ACT.play(); } };
 
     $('#te').hidden = false; document.body.classList.add('te-open');
     setMode(opts.text ? 'text' : 'grid');
@@ -746,7 +778,7 @@
   function close(ok) {
     if (!st) return;
     if (!ok && st.undo.length && !confirm('ยกเลิกการแก้ไขแทปนี้?')) return;
-    closePal(); $('#te').hidden = true; document.body.classList.remove('te-open');
+    playStop(); closePal(); $('#te').hidden = true; document.body.classList.remove('te-open');
     const s = st; st = null;
     if (ok && s.opts.onDone) s.opts.onDone(s.block);
   }

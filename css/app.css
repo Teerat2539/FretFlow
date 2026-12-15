@@ -441,6 +441,8 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .te-top{display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .te-title{font-size:16px;margin-right:6px}
 .te-top .btn{height:36px}
+.te-top .mini.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.te-sound{padding:0 6px;color:var(--fg)}
 .te-body{flex:1;min-height:0;overflow:auto;padding:12px 14px;background:var(--surface)}
 .te-svg{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .te-keys{margin-bottom:10px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);font-size:13px}

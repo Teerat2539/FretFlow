@@ -1,5 +1,5 @@
 /* FretFlow offline cache — bump VERSION on every deploy so phones pick up the new files. */
-const VERSION = 'fretflow-v14';
+const VERSION = 'fretflow-v15';
 const FILES = [
     "./",
     "index.html",
@@ -23,15 +23,17 @@ const FILES = [
     "js/gp-import.js",
     "js/tab-core.js",
     "js/tab-editor.js",
+    "js/tab-play.js",
     "js/tab-view.js",
 ];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+const SOUNDS = 'fretflow-sounds';   // guitar samples: big and never change, so they survive version bumps
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== SOUNDS).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // cache-first; anything fetched later (e.g. vendor/alphaTab.min.js) is cached on first use
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
-    if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(e.request, cp)); }
+    if (r.ok) { const cp = r.clone(); caches.open(/\/vendor\/sounds\//.test(e.request.url) ? SOUNDS : VERSION).then(c => c.put(e.request, cp)); }
     return r;
   })));
 });

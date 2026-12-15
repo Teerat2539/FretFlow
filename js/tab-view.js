@@ -180,7 +180,9 @@
   function drawVoice(P, vb, v, beatPos, sigs, s, G, phrases) {
     const flat = T.flatBeats(vb), flatIdx = new Map(flat.map((x, i) => [x.beat.id, i])), NUM = vb.num;
     const nextOnString = (i, st) => { for (let j = i + 1; j < flat.length && j < i + 9; j++) { const n = flat[j].beat.notes.find(x => x.s === st); if (n) return { n, beat: flat[j].beat }; } return null; };
-    const prevOnString = (i, st) => { for (let j = i - 1; j >= 0 && j > i - 9; j--) { const n = flat[j].beat.notes.find(x => x.s === st); if (n) return { n, beat: flat[j].beat }; } return null; };
+    const prevOnString = (i, st) => { for (let j = i - 1; j >= 0 && j > i - 9; j--) { const n = flat[j].beat.notes.find(x => x.s === st); if (n) return { n, beat: flat[j].beat, bar: flat[j].bar }; } return null; };
+    // tied note: no number when its first note is in the same bar (arc + stem show it), "(5)" across a bar line
+    const tieOf = (i, n) => { if (!n.tie || n.dead) return 0; const pv = prevOnString(i, n.s); return pv && pv.bar === flat[i].bar ? 'hide' : 'paren'; };
     const numW = t => (t.length * 0.6 + 0.25) * 11.5 * s;
     flat.forEach((x, i) => {
       const bt = x.beat, p = beatPos.get(bt.id); if (!p) return;
@@ -188,9 +190,11 @@
       if (!bt.notes.length) { drawRest(P, bt, p, G, s); }
       beatMarks(P, bt, p, s, G, numW);
       bt.notes.forEach(n => {
-        const y = p.stT + (n.s - 1) * G, lab = noteLabel(n), w = numW(lab);
-        P.push({ t: 'R', x: p.cx - w / 2, y: y - fs * 0.55, w, h: fs * 1.1, c: 'bg' });
-        P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: n.tie ? 'muted' : NUM, a: 'm', f: 'num', w: 600 });
+        const tie = tieOf(i, n), y = p.stT + (n.s - 1) * G, lab = tie === 'paren' ? '(' + noteLabel(n) + ')' : noteLabel(n), w = tie === 'hide' ? 0 : numW(lab);
+        if (tie !== 'hide') {
+          P.push({ t: 'R', x: p.cx - w / 2, y: y - fs * 0.55, w, h: fs * 1.1, c: 'bg' });
+          P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: n.tie ? 'muted' : NUM, a: 'm', f: 'num', w: 600 });
+        }
         if (n.grace) {
           const gl = String(n.grace.f), gs = fs * 0.72, gx = p.cx - w / 2 - 7 * s, gwid = (gl.length * 0.6 + 0.2) * gs;
           P.push({ t: 'R', x: gx - gwid / 2, y: y - gs * 0.55, w: gwid, h: gs * 1.1, c: 'bg' });
@@ -203,9 +207,9 @@
           P.push({ t: 'T', x: p.cx - 6 * s, y: ly.trill + 4 * s, s: 'tr', size: 10.5 * s, c: 'fg', a: 's', f: 'serif', it: true, w: 700 });
           wave(P, p.cx + 6 * s, Math.max(p.cx + 14 * s, p.x1 - 4 * s), ly.trill, s);
         }
-        if ((bt.dur === 2 || bt.dur === 1) && !n.dead) P.push({ t: 'C', cx: p.cx, cy: y, r: Math.max(w / 2, fs * 0.62) + 1.5 * s, c: NUM, w: 1.1 });
+        if ((bt.dur === 2 || bt.dur === 1) && !n.dead && tie !== 'hide') P.push({ t: 'C', cx: p.cx, cy: y, r: Math.max(w / 2, fs * 0.62) + 1.5 * s, c: NUM, w: 1.1 });
         const nx = nextOnString(i, n.s), np = nx && beatPos.get(nx.beat.id), sameLine = np && np.li === p.li;
-        if (n.tie) { const pv = prevOnString(i, n.s), pp = pv && beatPos.get(pv.beat.id); if (pp && pp.li === p.li) arc(P, pp.cx + 5 * s, p.cx - 5 * s, y + G * 0.55, 6 * s, 'muted', s, true); }
+        if (n.tie) { const pv = prevOnString(i, n.s), pp = pv && beatPos.get(pv.beat.id); if (pp && pp.li === p.li) arc(P, pp.cx + (tieOf(flatIdx.get(pv.beat.id), pv.n) === 'hide' ? 0 : 5 * s), p.cx - (tie === 'hide' ? 0 : 5 * s), y + G * 0.55, 6 * s, 'muted', s, true); }
         if (n.hp && sameLine) {
           const lab2 = nx.n.f > n.f ? 'H' : nx.n.f < n.f ? 'P' : 'H';
           arc(P, p.cx + 3 * s, np.cx - 3 * s, y - G * 0.5, 7 * s, 'fg', s, false);
