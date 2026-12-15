@@ -20,11 +20,13 @@
     <span>คลิกขวา</span>เปิดกล่องเครื่องมือ <span>Esc</span>ปิดกล่อง / ยกเลิกคลุม / ปิด
     <span>0–9</span>ใส่เฟรต (พิมพ์ 2 หลักติดกันได้) <span>X</span>โน้ตบอด
     <span>← → ↑ ↓</span>เลื่อนบีท / สาย (ห้องครบแล้วกด → = ห้องใหม่) <span>⌘← ⌘→</span>ไปต้นห้อง / ห้องก่อน / ถัดไป
+    <span>⌘↑ ⌘↓</span>สายบนสุด / ล่างสุด (กดซ้ำ = บีทแรก / บีทสุดท้าย) <span>⇧↑ ⇧↓</span>คลุมทุกโน้ตในบีทนี้
+    <span>⌘⇧→ ⌘⇧←</span>คลุมทั้งห้อง (กดซ้ำ = เพิ่มห้องถัดไป / ก่อนหน้า) <span>⌘⇧↑ ⌘⇧↓</span>คลุมห้องแรกถึงห้องนี้ / ห้องนี้ถึงห้องสุดท้าย
     <span>Home End</span>ต้นห้อง / ห้องสุดท้าย <span>⌘Home</span>ห้องแรก
     <span>↓ ที่สาย 6 · ↑ ที่สาย 1</span>ข้ามไปไลน์ประสาน / กลับไลน์หลัก
     <span>⌥↑ ⌥↓</span>ย้ายโน้ตไปสายข้างเคียง เสียงเดิม <span>Shift ← →</span>คลุม (หรือลากเมาส์)
     <span>⌘A</span>คลุมทั้งบล็อก <span>⌘D</span>ทำซ้ำส่วนที่คลุม
-    <span>⌘C ⌘X ⌘V</span>คัดลอก / ตัด / วางแทรก <span>⌫</span>ลบโน้ต (คลุมไว้ = ลบโน้ตทั้งหมดที่คลุม)
+    <span>⌘C ⌘X ⌘V</span>คัดลอก / ตัด / วางแทรก <span>⌫</span>ลบโน้ต · บีทที่เป็นตัวหยุด = ลบบีท (คลุมไว้: ครั้งแรกล้างโน้ต ครั้งที่ 2 ลบบีท)
     <span>⌃+ ⌘−</span>เพิ่มบีท / ลบบีท <span>⌘+ ⌃− ⌘⌫</span>เพิ่มห้อง / ลบห้อง
     <span>+ −</span>โน้ตสั้นลง / ยาวขึ้น <span>. / R</span>ประจุด · 3 พยางค์ · ตัวหยุด
     <span>H S B V</span>H/P · slide · bend · vibrato <span>O Y T L</span>ghost · ฮาร์โมนิก · tap · tie
@@ -274,9 +276,11 @@
     try { if (v) localStorage.setItem('fretflow:tabplay', JSON.stringify(v)); return v || JSON.parse(localStorage.getItem('fretflow:tabplay')) || { sound: 'clean', metro: false }; } catch (e) { return { sound: 'clean', metro: false }; }
   }
   function playStop() { if (!st || !st.playing) return; st.playing = false; root.FFTabPlay.stop(); $('#te-play').classList.remove('on'); }
+  /** top of the tab svg inside the scrolling body */
+  const svgTop = () => $('#te-svg').getBoundingClientRect().top - $('#te-body').getBoundingClientRect().top + $('#te-body').scrollTop;
   function scrollCur() {   // keep the playing beat in view
     const p = st.L && st.L.beatPos.get(curBeat().beat.id), body = $('#te-body'); if (!p) return;
-    const y = $('#te-svg').offsetTop + p.stT, x = $('#te-svg').offsetLeft + p.cx;
+    const y = svgTop() + p.stT, x = $('#te-svg').offsetLeft + p.cx;
     if (y < body.scrollTop + 20 || y + 120 > body.scrollTop + body.clientHeight) body.scrollTop = y - body.clientHeight / 3;
     if (x < body.scrollLeft || x > body.scrollLeft + body.clientWidth - 40) body.scrollLeft = x - 40;
   }
@@ -344,7 +348,10 @@
     const fl = fillOf()[cb.bar];
     if (!T.barOk(fl)) $('#te-info').textContent += ` · ห้องนี้${fl.have > fl.need ? 'เกิน' : 'ยังไม่ครบ'} (${+fl.have.toFixed(2)}/${fl.need} ตัวดำ)`;
     if (!$('#te-pal').hidden) placePal();
-    const h = L.beatPos.get(cb.beat.id); if (h) { const body = $('#te-body'), y = h.top; if (y < body.scrollTop || y + 120 > body.scrollTop + body.clientHeight) body.scrollTop = Math.max(0, y - 20); }
+    const h = L.beatPos.get(cb.beat.id); if (h) {   // keep the cursor's line in view, moving as little as possible
+      const body = $('#te-body'), o = svgTop(), y0 = o + h.top - 8, y1 = o + Math.max(h.stB, h.rhY || 0) + 28;
+      if (y0 < body.scrollTop) body.scrollTop = y0; else if (y1 > body.scrollTop + body.clientHeight) body.scrollTop = Math.min(y0, y1 - body.clientHeight);
+    }
   }
   /** "key" → [key, true], "key=v" → [key, v] (v a number when it looks like one) */
   function tv(x) { const [k, v] = x.split('='); return [k, v == null ? true : /^-?[\d.]+$/.test(v) ? +v : v]; }
@@ -665,6 +672,27 @@
     if (b < 0 || b >= vc().bars.length) return;
     st.cur.i = f.findIndex(x => x.bar === b); st.anchor = null; st.digit = null; render();
   }
+  /** first (end 0) or last (end 1) flat index of bar b */
+  function barEdge(b, end) { const f = flat(); let i = -1; f.forEach((x, j) => { if (x.bar === b && (end || i < 0)) i = j; }); return i; }
+  function selDone() { st.sticky = false; st.digit = null; render(); }
+  /** ⌘⇧→ / ⌘⇧←: select this whole bar; pressed again, add the next / previous bar */
+  function selBars(d) {
+    const f = flat(), r = selRange() || [st.cur.i, st.cur.i];
+    let a = f[r[0]].bar, z = f[r[1]].bar;
+    if (st.anchor != null && r[0] === barEdge(a, 0) && r[1] === barEdge(z, 1)) { if (d > 0 && z + 1 < vc().bars.length) z++; else if (d < 0 && a > 0) a--; }
+    if (d > 0) { st.anchor = barEdge(a, 0); st.cur.i = barEdge(z, 1); } else { st.anchor = barEdge(z, 1); st.cur.i = barEdge(a, 0); }
+    selDone();
+  }
+  /** ⌫: note → removed; empty beat (rest) → beat removed. Selected: notes cleared first, then the beats */
+  function backspace() {
+    if (st.anchor != null) {
+      const sb = selBeats();
+      if (sb.every(b => !b.notes.length)) ACT.delbeat(); else change(() => sb.forEach(b => { b.notes = []; }));
+      return;
+    }
+    const b = curBeat().beat;
+    if (!b.notes.length) ACT.delbeat(); else if (noteAt()) ACT.del();
+  }
   function stepDur(d) {   // d = 1 longer, -1 shorter
     const cur = curBeat().beat.dur, nd = d > 0 ? cur / 2 : cur * 2; if (!DURS.includes(nd)) return;
     change(() => selBeats().forEach(b => { b.dur = nd; }));
@@ -759,7 +787,15 @@
       else if (minus) e.ctrlKey && !e.metaKey ? ACT.delbar() : ACT.delbeat();
       else if (k === 'Enter') ACT.addbar();
       else if (k === 'Backspace' || k === 'Delete') ACT.delbar();
+      else if (e.shiftKey && (k === 'ArrowLeft' || k === 'ArrowRight')) selBars(k === 'ArrowLeft' ? -1 : 1);
+      else if (e.shiftKey && k === 'ArrowUp') { st.anchor = 0; st.cur.i = barEdge(curBeat().bar, 1); selDone(); }
+      else if (e.shiftKey && k === 'ArrowDown') { st.anchor = flat().length - 1; st.cur.i = barEdge(curBeat().bar, 0); selDone(); }
       else if (k === 'ArrowLeft') jumpBar(-1); else if (k === 'ArrowRight') jumpBar(1);
+      else if (k === 'ArrowUp' || k === 'ArrowDown') {   // ⌘↑ top string, again = first beat · ⌘↓ bottom string, again = last beat
+        const up = k === 'ArrowUp', edge = up ? 1 : 6;
+        if (st.cur.s !== edge) st.cur.s = edge; else st.cur.i = up ? 0 : flat().length - 1;
+        st.anchor = null; st.digit = null; render();
+      }
       else if (k === 'Home') { st.cur.i = 0; st.anchor = null; render(); }
       else return;
       e.preventDefault(); e.stopPropagation(); return;
@@ -768,8 +804,9 @@
     else if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) moveString(k === 'ArrowUp' ? -1 : 1);
     else if (k === ' ') { if (st.anchor != null && !st.sticky) st.anchor = null; move(1, 0); }
     else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (e.shiftKey && st.anchor == null) { st.anchor = st.cur.i; st.sticky = false; } else if (!e.shiftKey && st.anchor != null && !st.sticky) st.anchor = null; move(k === 'ArrowLeft' ? -1 : 1, 0); }
+    else if (e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { st.anchor = st.cur.i; selDone(); }   // ⇧↑ ⇧↓ = the whole beat
     else if (k === 'ArrowUp') move(0, -1); else if (k === 'ArrowDown') move(0, 1);
-    else if (k === 'Backspace' || k === 'Delete') (st.anchor != null ? ACT.clear() : ACT.del());
+    else if (k === 'Backspace' || k === 'Delete') backspace();
     else if (kl === 'x') ACT.dead();
     // Guitar Pro keys: + shorter, − longer
     else if (k === '+' || k === '=') stepDur(-1); else if (k === '-' || k === '_') stepDur(1);
@@ -808,6 +845,8 @@
     build();
     st = { block: T.clone(block), v: 0, cur: { i: 0, s: 3 }, anchor: null, undo: [], redo: [], opts, digit: null };
     fixup();
+    const at = opts.at;   // { id, v, s }: the beat tapped on the song page
+    if (at) { if (at.v && st.block.harm) st.v = 1; const i = flat().findIndex(x => x.beat.id === at.id); if (i >= 0) st.cur.i = i; st.cur.s = at.s; }
     $('.te-title').textContent = opts.title || 'แก้ไขแทป';
     const pr = playPrefs(); $('#te-sound').value = pr.sound; $('#te-metro').classList.toggle('on', !!pr.metro);
     $('#te-sound').onchange = e => { playPrefs(Object.assign(playPrefs(), { sound: e.target.value })); if (st.playing) { playStop(); ACT.play(); } };

@@ -102,7 +102,7 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .sec.dragging{opacity:.4}
 .sec.drop-before{box-shadow:0 -3px 0 var(--accent)}
 .sec.drop-after{box-shadow:0 3px 0 var(--accent)}
-.sh{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 4px;border-bottom:1px solid var(--line);position:sticky;left:0}
+.sh{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 4px;border-bottom:1px solid var(--line);position:sticky;left:16px;width:var(--edw,auto);box-sizing:border-box}
 .grip{cursor:grab;color:var(--dim);font-size:15px;padding:4px 6px;letter-spacing:-2px;touch-action:none;user-select:none}
 .grip:active{cursor:grabbing}
 .sname{height:30px;border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:0 6px;font-weight:600;color:var(--gc);max-width:180px}
@@ -436,7 +436,7 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .tabsvg{display:block;max-width:none}
 .preview .tabwrap,.pvscroll{--tab-bg:var(--surface)}
 .etab{margin:4px 12px 10px;border-top:1px dashed var(--line2);padding-top:6px;--tab-bg:var(--surface)}
-.etab-h{display:flex;align-items:center;gap:4px}
+.etab-h{display:flex;align-items:center;gap:4px;position:sticky;left:32px;width:calc(var(--edw,100%) - 24px);box-sizing:border-box}
 .etab .tabwrap{cursor:pointer;border-radius:8px}
 .etab .tabwrap:hover{background:var(--panel)}
 .ib.tabadd{width:auto;padding:0 8px;font:700 11px var(--mono);color:var(--tab-num);border:1px solid var(--line2)}
