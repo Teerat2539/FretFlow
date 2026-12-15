@@ -169,7 +169,7 @@
       P.push({ t: 'R', x: p.cx - 11 * s, y: y - G / 2 - 1, w: 22 * s, h: G + 2, c: 'acc', o: 0, sw: 2, r: 3 * s });
     }
 
-    voices.forEach((vb, v) => drawVoice(P, vb, v, beatPos, sigs, s, G, opts.phrases && v === act));
+    voices.forEach((vb, v) => drawVoice(P, vb, v, beatPos, sigs, s, G, opts.phrases && v === act, opts.check));
     // transpose warnings (octave moved / stretched phrase)
     (opts.warn || []).forEach(wn => { const p = beatPos.get(wn.beat); if (!p) return; P.push({ t: 'T', x: p.x0 + 2 * s, y: p.stT - 14 * s, s: wn.kind === 'octave' ? (wn.oct > 0 ? '8va' : '8vb') : '⚠', size: 9 * s, c: 'acc', a: 's', f: 'serif', it: true, w: 700 }); });
 
@@ -177,7 +177,7 @@
   }
 
   /** notes, technique marks, rhythm and spans of one line */
-  function drawVoice(P, vb, v, beatPos, sigs, s, G, phrases) {
+  function drawVoice(P, vb, v, beatPos, sigs, s, G, phrases, check) {
     const flat = T.flatBeats(vb), flatIdx = new Map(flat.map((x, i) => [x.beat.id, i])), NUM = vb.num;
     const nextOnString = (i, st) => { for (let j = i + 1; j < flat.length && j < i + 9; j++) { const n = flat[j].beat.notes.find(x => x.s === st); if (n) return { n, beat: flat[j].beat }; } return null; };
     const prevOnString = (i, st) => { for (let j = i - 1; j >= 0 && j > i - 9; j--) { const n = flat[j].beat.notes.find(x => x.s === st); if (n) return { n, beat: flat[j].beat, bar: flat[j].bar }; } return null; };
@@ -193,7 +193,7 @@
         const tie = tieOf(i, n), y = p.stT + (n.s - 1) * G, lab = tie === 'paren' ? '(' + noteLabel(n) + ')' : noteLabel(n), w = tie === 'hide' ? 0 : numW(lab);
         if (tie !== 'hide') {
           P.push({ t: 'R', x: p.cx - w / 2, y: y - fs * 0.55, w, h: fs * 1.1, c: 'bg' });
-          P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: n.tie ? 'muted' : NUM, a: 'm', f: 'num', w: 600 });
+          P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: check && !n.dead && (n.f < 0 || n.f > 24) ? 'warn' : n.tie ? 'muted' : NUM, a: 'm', f: 'num', w: 600 });
         }
         if (n.grace) {
           const gl = String(n.grace.f), gs = fs * 0.72, gx = p.cx - w / 2 - 7 * s, gwid = (gl.length * 0.6 + 0.2) * gs;
@@ -443,7 +443,7 @@
 
   /* ---------- painters ---------- */
   const FONT = { num: NUM_FONT, serif: SERIF, ui: 'sans-serif' };
-  const cssColor = { fg: 'var(--tab-fg)', num: 'var(--tab-num)', muted: 'var(--tab-line)', acc: 'var(--accent)', bg: 'var(--tab-bg)', err: 'var(--danger)', num2: 'var(--tab-num2)' };
+  const cssColor = { fg: 'var(--tab-fg)', num: 'var(--tab-num)', muted: 'var(--tab-line)', acc: 'var(--accent)', bg: 'var(--tab-bg)', err: 'var(--danger)', warn: '#F08C00', num2: 'var(--tab-num2)' };
   const r2 = v => Math.round(v * 100) / 100;
   function toSVG(L, cls = '') {
     let h = `<svg class="tabsvg ${cls}" xmlns="http://www.w3.org/2000/svg" width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}">`;

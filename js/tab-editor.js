@@ -598,6 +598,7 @@
   }
   /** option + ↑/↓: same pitch on the neighbouring string */
   function moveString(ds) {
+    if (st.anchor != null) return moveStrings(ds);
     const n = noteAt(); if (!n) return toast('ไม่มีโน้ตที่สายนี้');
     const ns = n.s + ds; if (ns < 1 || ns > 6) return;
     const f = n.f + T.openPitch(st.opts.tuning, n.s) - T.openPitch(st.opts.tuning, ns);
@@ -605,11 +606,25 @@
     if (curBeat().beat.notes.some(x => x.s === ns)) return toast('สาย ' + ns + ' มีโน้ตอยู่แล้ว');
     change(() => { const m = noteAt(); m.s = ns; m.f = f; curBeat().beat.notes.sort((a, c) => a.s - c.s); st.cur.s = ns; });
   }
-  /** selected beats' notes up / down by n semitones on the same strings */
+  /** every selected note to the next string up / down, same pitch; notes that can't go (edge, string taken, fret out of 0–24) stay */
+  function moveStrings(ds) {
+    const tu = st.opts.tuning; let moved = 0, kept = 0;
+    change(() => selBeats().forEach(b => {
+      b.notes.slice().sort((a, c) => (c.s - a.s) * ds).forEach(n => {   // the note nearest the target edge moves first, so it frees its string
+        const ns = n.s + ds, f = n.f + T.openPitch(tu, n.s) - T.openPitch(tu, ns);
+        if (ns < 1 || ns > 6 || (!n.dead && (f < 0 || f > 24)) || b.notes.some(x => x.s === ns)) { kept++; return; }
+        n.s = ns; if (!n.dead) n.f = f; moved++;
+      });
+      b.notes.sort((a, c) => a.s - c.s);
+    }));
+    if (moved) st.cur.s = Math.max(1, Math.min(6, st.cur.s + ds));
+    if (kept) toast(kept + ' โน้ตย้ายสายไม่ได้ คงไว้ที่เดิม'); render();
+  }
+  /** selected beats' notes up / down by n semitones on the same strings (out of 0–24 is kept and shown orange, to fix by hand) */
   function shiftPitch(n) {
     const notes = selBeats().flatMap(b => b.notes.filter(x => !x.dead));
     if (!notes.length) return toast('ไม่มีโน้ตให้ย้าย');
-    if (notes.some(x => x.f + n < 0 || x.f + n > 24)) return toast('บางโน้ตจะเกินคอกีตาร์ (เฟรต 0–24)');
+    if (notes.some(x => x.f + n < 0 || x.f + n > 24)) toast('โน้ตสีส้มเกินคอกีตาร์ (เฟรต 0–24) ย้ายตำแหน่งใหม่ด้วย');
     change(() => selBeats().forEach(b => b.notes.forEach(x => { if (x.dead) return; x.f += n; if (x.grace) x.grace.f = Math.max(0, x.grace.f + n); if (x.trill != null) x.trill = Math.max(0, x.trill + n); })));
   }
   function askFret(q, def) {
