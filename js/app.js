@@ -2112,17 +2112,32 @@ $('#file-in').addEventListener('change', async e => {
 });
 
 /* find / replace */
-let findScope = 'both';
+let findScope = 'both', findSecs = null;   // findSecs: Set of section indexes, null = every section
 function openFind() {
-  $('#f-selwrap').classList.toggle('hide', !sel); $('#f-sel').checked = !!sel;
+  findSecs = null;
   $$('#f-scope button').forEach(b => b.classList.toggle('on', b.dataset.fs === findScope));
-  $('#f-sum').textContent = ''; openModal('m-find'); setTimeout(() => { $('#f-q').focus(); $('#f-q').select(); }, 30);
+  $('#f-sum').textContent = ''; renderFindSecs(); openModal('m-find'); setTimeout(() => { $('#f-q').focus(); $('#f-q').select(); }, 30);
 }
 $('#f-scope').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (!b) return; findScope = b.dataset.fs; $$('#f-scope button').forEach(x => x.classList.toggle('on', x === b)); updateFindSum(); });
-const findPairs = () => ($('#f-sel').checked && sel) ? selPairs() : song.sections.flatMap((s, si) => s.lines.map((_, li) => ({ s: si, l: li })));
+const findPairs = () => song.sections.flatMap((s, si) => (!findSecs || findSecs.has(si) ? s.lines.map((_, li) => ({ s: si, l: li })) : []));
+function lineMatches(l, q) { return (findScope !== 'chords' ? l.lyrics.split(q).length - 1 : 0) + (findScope !== 'lyrics' ? l.chords.filter(t => t.text === q).length : 0); }
+/** section chips: [ทุกท่อน] [Intro 2] [Verse 1] … with the match count of each */
+function renderFindSecs() {
+  const q = $('#f-q').value, names = displayNames(song);
+  $('#f-secs').innerHTML = `<button data-fsec="all" class="${findSecs ? '' : 'on'}">ทุกท่อน</button>` + song.sections.map((s, i) => {
+    const n = q ? s.lines.reduce((a, l) => a + lineMatches(l, q), 0) : 0;
+    return `<button data-fsec="${i}" class="${findSecs && findSecs.has(i) ? 'on' : ''}">${esc(names[i] || 'ไม่ระบุท่อน')}${n ? `<i>${n}</i>` : ''}</button>`;
+  }).join('');
+}
+$('#f-secs').addEventListener('click', e => {
+  const b = e.target.closest('[data-fsec]'); if (!b) return;
+  if (b.dataset.fsec === 'all') findSecs = null;
+  else { const i = +b.dataset.fsec; if (!findSecs) findSecs = new Set(); if (findSecs.has(i)) findSecs.delete(i); else findSecs.add(i); if (!findSecs.size || findSecs.size === song.sections.length) findSecs = null; }
+  updateFindSum();
+});
 function countMatches(q) { if (!q) return 0; let n = 0; findPairs().forEach(p => { const l = LN(p.s, p.l); if (findScope !== 'chords') n += l.lyrics.split(q).length - 1; if (findScope !== 'lyrics') n += l.chords.filter(t => t.text === q).length; }); return n; }
-function updateFindSum() { const q = $('#f-q').value; $('#f-sum').textContent = q ? `พบ ${countMatches(q)} จุด` + (findScope !== 'lyrics' ? ' (คอร์ดต้องตรงทั้งชื่อ)' : '') : ''; }
-$('#f-q').addEventListener('input', updateFindSum); $('#f-sel').addEventListener('change', updateFindSum);
+function updateFindSum() { renderFindSecs(); const q = $('#f-q').value; $('#f-sum').textContent = q ? `พบ ${countMatches(q)} จุด` + (findScope !== 'lyrics' ? ' (คอร์ดต้องตรงทั้งชื่อ)' : '') : ''; }
+$('#f-q').addEventListener('input', updateFindSum);
 function replaceInLyrics(line, f, r) {
   let s2 = line.lyrics, idx = s2.indexOf(f); const oldG = gLen(f), newG = gLen(r), delta = newG - oldG;
   while (idx >= 0) {
@@ -2141,8 +2156,10 @@ $('#f-all').addEventListener('click', () => {
 });
 $('#f-next').addEventListener('click', () => {
   const q = $('#f-q').value; if (!q) return;
-  const all = song.sections.flatMap((s, si) => s.lines.map((_, li) => ({ s: si, l: li }))), n = all.length;
-  const k0 = all.findIndex(p => p.s === cur.s && p.l === cur.l);
+  const all = findPairs(), n = all.length; if (!n) return;
+  // start after the caret: its own pair if it's in the chosen sections, else the last pair before it
+  let k0 = all.findIndex(p => p.s > cur.s || (p.s === cur.s && p.l >= cur.l)); if (k0 < 0) k0 = n;
+  if (!(all[k0] && all[k0].s === cur.s && all[k0].l === cur.l)) k0 = (k0 - 1 + n) % n;
   for (let d = 1; d <= n; d++) {
     const p = all[(k0 + d) % n], l = LN(p.s, p.l);
     const inL = findScope !== 'chords' && l.lyrics.includes(q), tok = findScope !== 'lyrics' && l.chords.find(t => t.text === q);

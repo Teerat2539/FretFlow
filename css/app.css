@@ -232,6 +232,10 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .pick{display:grid;grid-template-columns:100px 1fr;gap:8px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
 .pick-lbl{font-size:12px;font-weight:700;color:var(--muted);padding-top:10px}
 .chord-in{font-family:var(--mono);font-weight:700;color:var(--chord);font-size:22px;height:50px;text-align:center}
+.f-secs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px;max-height:150px;overflow:auto}
+.f-secs button{height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:15px;background:var(--surface);font-size:13px;color:var(--muted)}
+.f-secs button.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+.f-secs button i{font-style:normal;opacity:.7;margin-left:4px}
 .find-grid{display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;margin:8px 0}
 .find-grid label{font-size:13px;color:var(--muted)}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
