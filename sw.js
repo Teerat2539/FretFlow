@@ -1,5 +1,5 @@
 /* FretFlow offline cache — bump VERSION on every deploy so phones pick up the new files. */
-const VERSION = 'fretflow-v18';
+const VERSION = 'fretflow-v19';
 const FILES = [
     "./",
     "index.html",
@@ -27,6 +27,7 @@ const FILES = [
     "js/tab-view.js",
 ];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('message', e => { if (e.data === 'version' && e.source) e.source.postMessage({ version: VERSION }); });
 const SOUNDS = 'fretflow-sounds';   // guitar samples: big and never change, so they survive version bumps
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== SOUNDS).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // cache-first; anything fetched later (e.g. vendor/alphaTab.min.js) is cached on first use

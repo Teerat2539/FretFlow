@@ -3199,7 +3199,20 @@ Object.assign(ACTIONS, {
 });
 
 /* PWA: offline cache (only over https — GitHub Pages) */
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// offline cache: show the running version, check for a new one on open / return, offer to reload when it's installed
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  sw.addEventListener('message', e => { if (e.data && e.data.version) $('#app-ver').textContent = 'FretFlow ' + e.data.version.replace('fretflow-', ''); });
+  if (sw.controller) sw.controller.postMessage('version');
+  sw.addEventListener('controllerchange', () => { if (had) $('#upd-bar').hidden = false; });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  $('#upd-bar').addEventListener('click', () => {
+    if (document.body.classList.contains('te-open') && !confirm('กำลังแก้แทปอยู่ ถ้าโหลดใหม่ ส่วนที่ยังไม่กด "เสร็จ" จะหาย โหลดเลยไหม?')) return;
+    location.reload();
+  });
+}
 
 (async () => {
   await libBoot();

@@ -597,30 +597,54 @@
     });
   }
   /** option + ↑/↓: same pitch on the neighbouring string */
+  /** ⌥↑ ⌥↓: notes to the next string, same pitch. Selected beats move as one shape each (a chord keeps its strings together;
+      a beat that can't — edge string, fret out of 0–24 — stays). Notes linked to them by H/P, slide or tie come along
+      along the whole chain, each one on its own where it can (a link that can't follow just breaks). */
   function moveString(ds) {
-    if (st.anchor != null) return moveStrings(ds);
-    const n = noteAt(); if (!n) return toast('ไม่มีโน้ตที่สายนี้');
-    const ns = n.s + ds; if (ns < 1 || ns > 6) return;
-    const f = n.f + T.openPitch(st.opts.tuning, n.s) - T.openPitch(st.opts.tuning, ns);
-    if (f < 0 || f > 24) return toast('สาย ' + ns + ' เล่นเสียงนี้ไม่ได้');
-    if (curBeat().beat.notes.some(x => x.s === ns)) return toast('สาย ' + ns + ' มีโน้ตอยู่แล้ว');
-    change(() => { const m = noteAt(); m.s = ns; m.f = f; curBeat().beat.notes.sort((a, c) => a.s - c.s); st.cur.s = ns; });
+    const sel = st.anchor != null, tu = st.opts.tuning, base = noteAt();
+    if (!sel) {
+      if (!base) return toast('ไม่มีโน้ตที่สายนี้');
+      const ns = base.s + ds; if (ns < 1 || ns > 6) return;
+      const f = base.f + T.openPitch(tu, base.s) - T.openPitch(tu, ns);
+      if (!base.dead && (f < 0 || f > 24)) return toast('สาย ' + ns + ' เล่นเสียงนี้ไม่ได้');
+      if (curBeat().beat.notes.some(x => x.s === ns)) return toast('สาย ' + ns + ' มีโน้ตอยู่แล้ว');
+    }
+    let kept = 0, broke = 0;
+    change(() => {
+      const f = flat(), at = new Map(); f.forEach((x, i) => x.beat.notes.forEach(n => at.set(n, i)));
+      const nextOn = (i, s) => { for (let j = i + 1; j < f.length && j < i + 9; j++) { const n = f[j].beat.notes.find(x => x.s === s); if (n) return n; } return null; };
+      const prevOn = (i, s) => { for (let j = i - 1; j >= 0 && j > i - 9; j--) { const n = f[j].beat.notes.find(x => x.s === s); if (n) return n; } return null; };
+      const beatOf = n => f[at.get(n)].beat;
+      const mine = sel ? selBeats().flatMap(b => b.notes) : [noteAt()];
+      // linked chain: n → next note on its string (n has H/P or slide), next tied → back to n
+      const group = new Set(mine), todo = mine.slice();
+      while (todo.length) {
+        const n = todo.pop(), i = at.get(n), nx = nextOn(i, n.s), pv = prevOn(i, n.s);
+        [(n.hp || n.sl) && nx, nx && nx.tie && nx, n.tie && pv, pv && (pv.hp || pv.sl) && pv].forEach(m => { if (m && !group.has(m)) { group.add(m); todo.push(m); } });
+      }
+      const to = n => ({ s: n.s + ds, f: n.dead ? n.f : n.f + T.openPitch(tu, n.s) - T.openPitch(tu, n.s + ds) });
+      const okTo = t => t.s >= 1 && t.s <= 6 && t.f >= 0 && t.f <= 24;
+      const moving = new Set();
+      if (sel) selBeats().forEach(b => { if (!b.notes.length) return; if (b.notes.every(n => okTo(to(n)))) b.notes.forEach(n => moving.add(n)); else kept++; });
+      else moving.add(mine[0]);
+      const extra = [...group].filter(n => !mine.includes(n));
+      extra.forEach(n => { if (okTo(to(n))) moving.add(n); });
+      // a note can't land on a string that keeps a note which isn't moving; drop such moves until nothing changes
+      for (let again = true; again;) {
+        again = false;
+        moving.forEach(n => { const b = beatOf(n), t = to(n); if (b.notes.some(x => x !== n && x.s === t.s && !moving.has(x))) { moving.delete(n); again = true; if (mine.includes(n) && sel) { b.notes.forEach(x => moving.delete(x)); kept++; } } });
+      }
+      broke = extra.filter(n => !moving.has(n)).length;
+      const ts = new Map([...moving].map(n => [n, to(n)]));
+      ts.forEach((t, n) => { n.s = t.s; n.f = t.f; });
+      new Set([...moving].map(beatOf)).forEach(b => b.notes.sort((a, c) => a.s - c.s));
+      if (moving.size) st.cur.s = Math.max(1, Math.min(6, st.cur.s + ds));
+    });
+    const msg = [kept && kept + ' บีทย้ายสายไม่ได้ คงไว้ที่เดิม', broke && broke + ' โน้ตที่เชื่อมอยู่ย้ายตามไม่ได้'].filter(Boolean).join(' · ');
+    if (msg) toast(msg);
   }
   /** notes a note tool works on: every note in the selection (not muted ones), else the note under the cursor */
   function tgtNotes() { return st.anchor != null ? selBeats().flatMap(b => b.notes.filter(n => !n.dead)) : [noteAt()].filter(Boolean); }
-  /** every selected note to the next string up / down, same pitch. A beat moves as one shape (a chord keeps its strings
-      together); a beat that can't (edge string, fret out of 0–24) stays where it is */
-  function moveStrings(ds) {
-    const tu = st.opts.tuning; let moved = 0, kept = 0;
-    change(() => selBeats().forEach(b => {
-      if (!b.notes.length) return;
-      const to = b.notes.map(n => ({ n, s: n.s + ds, f: n.dead ? n.f : n.f + T.openPitch(tu, n.s) - T.openPitch(tu, n.s + ds) }));
-      if (to.some(x => x.s < 1 || x.s > 6 || x.f < 0 || x.f > 24)) { kept++; return; }
-      to.forEach(x => { x.n.s = x.s; x.n.f = x.f; }); moved++;
-    }));
-    if (moved) st.cur.s = Math.max(1, Math.min(6, st.cur.s + ds));
-    if (kept) toast(kept + ' บีทย้ายสายไม่ได้ คงไว้ที่เดิม'); render();
-  }
   /** selected beats' notes up / down by n semitones on the same strings (out of 0–24 is kept and shown orange, to fix by hand) */
   function shiftPitch(n) {
     const notes = selBeats().flatMap(b => b.notes.filter(x => !x.dead));

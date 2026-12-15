@@ -254,6 +254,8 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 #toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-20px);background:#18181b;color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 12px 40px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:.22s;z-index:200;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.err{background:var(--danger)}
+.upd-bar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:210;background:var(--accent);color:var(--on-accent);border:0;border-radius:22px;padding:11px 20px;font-weight:700;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.dr-ver{padding:4px 14px;font-size:11px;color:var(--muted);text-align:right}
 
 
 /* ---------- v8 additions ---------- */
