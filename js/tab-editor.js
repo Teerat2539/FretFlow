@@ -17,7 +17,7 @@
     return `<svg width="20" height="22" viewBox="0 0 20 22">${head}${stem}${flags}</svg>`;
   }
   const KEYS_HELP = `<b>คีย์ลัด</b><div class="te-kgrid">
-    <span>คลิกขวา</span>เปิดกล่องเครื่องมือ <span>Esc</span>ปิดกล่อง / ยกเลิกคลุม / ปิด
+    <span>⌘G ⌘⇧G</span>รวมเป็นวลี / ยกเลิกวลี <span>Esc</span>ปิดเครื่องมือ / ยกเลิกคลุม / ปิด
     <span>0–9</span>ใส่เฟรต (พิมพ์ 2 หลักติดกันได้) <span>X</span>โน้ตบอด
     <span>← → ↑ ↓</span>เลื่อนบีท / สาย (ห้องครบแล้วกด → = ห้องใหม่) <span>⌘← ⌘→</span>ไปต้นห้อง / ห้องก่อน / ถัดไป
     <span>⌘↑ ⌘↓</span>สายบนสุด / ล่างสุด (กดซ้ำ = บีทแรก / บีทสุดท้าย) <span>⇧↑ ⇧↓</span>คลุมทุกโน้ตในบีทนี้
@@ -103,112 +103,58 @@
   const b = (a, icon, name, key = '', desc = '') => `<button class="bb" ${a} data-tip="${name}|${desc}|${key}">${icon}</button>`;
   const more = (sub, name) => `<button class="bb more" data-sub="${sub}" data-tip="${name}|ตัวเลือกเพิ่ม|">⋮</button>`;
   const split = (main, sub, name) => `<span class="split">${main}${more(sub, name)}</span>`;
-  const PAL_HTML = `
-        <div class="te-g">
-          <div class="te-row" id="te-durs"></div>
-          <div class="te-row">
-            ${b('data-te="rest"', IC.rest, 'ตัวหยุด', 'R', 'ลบทุกโน้ตในบีท')}
-            ${split(b('data-te="tup"', IC.tup, 'กลุ่มโน้ตพิเศษ (Tuplet)', '/', '3 · 5 · 6 · 7 · 9 … พยางค์'), 'tup', 'เลือกจำนวนพยางค์')}
-            ${b('data-nt="tie"', IC.tie, 'โยงเสียง (Tie)', 'L', 'ต่อเสียงจากโน้ตก่อนหน้า')}
-            ${b('data-bt="ferm"', IC.ferm, 'Fermata (ค้างเสียง)', 'F')}
-            ${split(b('data-te="dyn"', '<span class="tx it serif big" id="te-dynlab">mf</span>', 'ความดัง (Dynamics)', '', 'ppp … fff'), 'dyn', 'เลือกระดับความดัง')}
-            ${b('data-bt="hair=cr"', IC.cr, 'ค่อยๆ ดังขึ้น (cresc.)')}
-            ${b('data-bt="hair=dim"', IC.dim, 'ค่อยๆ เบาลง (dim.)')}
-          </div>
-        </div>
-        <div class="te-g">
-          <div class="te-row">
-            ${b('data-nt="ghost"', IC.ghost, 'โกสโน้ต', 'O')}
-            ${b('data-nt="acc=1"', IC.acc, 'Accent (เน้นเสียง)', 'A')}
-            ${b('data-nt="acc=2"', IC.heavy, 'Heavy accent (เน้นหนัก)', '⇧A')}
-            ${b('data-nt="stac"', IC.stac, 'Staccato (สั้น ขาด)', 'K')}
-            ${b('data-bt="ring"', IC.ring, 'Let ring', 'I')}
-            ${b('data-bt="pm"', IC.pm, 'ปาล์มมิวต์', 'P')}
-            ${b('data-te="dead"', IC.dead, 'โน้ตบอด', 'X')}
-            ${b('data-nt="harm"', IC.harmN, 'ฮาร์โมนิกธรรมชาติ', 'Y')}
-            ${b('data-nt="harm=a"', IC.harmA, 'ฮาร์โมนิก Artificial (A.H.)', '⇧Y')}
-          </div>
-          <div class="te-row">
-            ${b('data-nt="hp"', IC.hp, 'แฮมเมอร์ออน / พูลออฟ', 'H', 'ไปโน้ตถัดไปบนสายเดียวกัน')}
-            ${b('data-nt="sl=l"', IC.slL, 'Legato slide', '⇧S', 'สไลด์ไปโน้ตถัดไป ไม่ดีดซ้ำ')}
-            ${b('data-nt="sl"', IC.slS, 'Shift slide', 'S', 'สไลด์ไปโน้ตถัดไป แล้วดีดโน้ตนั้น')}
-            ${b('data-nt="slIn=u"', IC.slInU, 'สไลด์เข้าจากด้านล่าง')}
-            ${b('data-nt="slIn=d"', IC.slInD, 'สไลด์เข้าจากด้านบน')}
-            ${b('data-nt="slOut=d"', IC.slOutD, 'สไลด์ออกลง')}
-            ${b('data-nt="slOut=u"', IC.slOutU, 'สไลด์ออกขึ้น')}
-          </div>
-          <div class="te-row">
-            ${b('data-te="bend"', IC.bend, 'ดันสาย (Bend)', 'B')}
-            ${split(b('data-te="wb"', IC.wb, 'Whammy bar', 'W'), 'wb', 'เลือกระยะ / แบบ whammy')}
-            ${b('data-bt="brush=d"', IC.brushD, 'กวาดคอร์ดลง', '', 'ลูกศรชี้ไปทางสายที่ดีดทีหลัง')}
-            ${b('data-bt="brush=u"', IC.brushU, 'กวาดคอร์ดขึ้น')}
-            ${b('data-bt="rasg"', IC.rasg, 'Rasgueado')}
-            ${b('data-bt="stroke=d"', IC.strokeD, 'ดีดลง', 'D')}
-            ${b('data-bt="stroke=u"', IC.strokeU, 'ดีดขึ้น', 'U')}
-            ${b('data-te="trill"', IC.trill, 'Trill (รัวสลับ 2 เฟรต)', 'E')}
-          </div>
-          <div class="te-row">
-            ${b('data-nt="tap"', IC.tap, 'แท็ป', 'T')}
-            ${b('data-bt="sp=s"', IC.slap, 'Slap')}
-            ${b('data-bt="sp=p"', IC.pop, 'Pop')}
-            ${b('data-te="grace"', IC.grace, 'Grace note (โน้ตประดับ)', 'G', 'เล่นก่อนจังหวะ')}
-            ${split(b('data-te="trem"', IC.trem, 'Tremolo picking (ดีดรัว)', 'Q'), 'trem', 'เลือกความเร็วการรัว')}
-            ${b('data-nt="vib"', IC.vib, 'สั่นสาย (Vibrato)', 'V')}
-            ${b('data-nt="vib=w"', IC.vibW, 'สั่นสายกว้าง (Wide vibrato)', '⇧V')}
-            ${b('data-bt="fade"', IC.fade, 'Fade in (ค่อยๆ เปิดเสียง)')}
-          </div>
-        </div>
-        <div class="te-g">
-          <div class="te-row">
-            ${b('data-te="rs"', IC.rs, 'Repeat Open', '[')}
-            ${b('data-te="re"', IC.re, 'Repeat Close', ']', 'ใส่จำนวนรอบที่เล่น')}
-            ${b('data-te="alt"', IC.alt, 'ตอนจบ (Alternate ending)', '', 'ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)')}
-            ${b('data-te="tempo"', IC.tempo, 'Tempo (BPM)', '', 'ตั้งที่ห้องนี้')}
-            ${b('data-te="ts"', '<span class="tx two" id="te-tslab">4<br>4</span>', 'อัตราจังหวะของห้องนี้')}
-            ${b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง')}
-            ${b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้')}
-            ${b('data-te="mark"', IC.mark, 'ป้ายท่อน (Section)', '', 'ที่ต้นห้องนี้')}
-            ${b('data-te="text"', IC.text, 'ข้อความบนแทป')}
-            ${b('data-te="chord"', IC.chord, 'คอร์ด / ไดอะแกรมคอร์ด', '', 'ชื่อคอร์ด และตำแหน่งนิ้ว (ไม่บังคับ)')}
-          </div>
-        </div>
-        <div class="te-g">
-          <div class="te-row">
-            ${b('data-te="ins"', IC.ins, 'เพิ่มบีทหลังเคอร์เซอร์', '⌃+')}
-            ${b('data-te="addbar"', IC.addbar, 'เพิ่มห้องว่างหลังห้องนี้', '⌘+')}
-            ${b('data-te="split"', IC.split, 'ขึ้นห้องใหม่หลังบีทนี้')}
-            ${b('data-te="merge"', IC.merge, 'รวมกับห้องถัดไป')}
-            <span class="bsep"></span>
-            ${b('data-te="strup"', IC.strUp, 'ย้ายโน้ตไปสายบน เสียงเดิม', '⌥↑')}
-            ${b('data-te="strdn"', IC.strDn, 'ย้ายโน้ตไปสายล่าง เสียงเดิม', '⌥↓')}
-            ${b('data-te="semup"', IC.semUp, 'ขึ้นครึ่งเสียง', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
-            ${b('data-te="semdn"', IC.semDn, 'ลงครึ่งเสียง', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
-            ${b('data-te="octup"', IC.octUp, 'ขึ้น 1 อ็อกเทฟ', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
-            ${b('data-te="octdn"', IC.octDn, 'ลง 1 อ็อกเทฟ', '', 'โน้ตทั้งหมดในบีทที่คลุม')}
-          </div>
-          <div class="te-row">
-            ${b('data-te="harm"', IC.harm, 'เพิ่มไลน์ประสาน', '', 'บรรทัดที่ 2 เล่นพร้อมกัน ตัวเลขสีแดง')}
-            ${b('data-te="harmcopy"', IC.harmTo, 'คัดลอกไปไลน์ประสาน', '', 'เริ่มจากโน้ตของอีกไลน์ แล้วค่อยแก้')}
-            ${b('data-te="harmdel"', IC.harmdel, 'ลบไลน์ประสานทั้งหมด')}
-          </div>
-        </div>
-        <div class="te-g">
-          <div class="te-row">
-            ${b('data-te="cut"', IC.cut, 'ตัด', '⌘X')}
-            ${b('data-te="copy"', IC.copy, 'คัดลอก', '⌘C')}
-            ${b('data-te="paste"', IC.paste, 'วางแทรกหลังเคอร์เซอร์', '⌘V')}
-            ${b('data-te="selmode"', IC.selmode, 'คลุมช่วง', '⇧← →', 'เริ่มคลุมที่บีทนี้ แล้วเลื่อน/แตะบีทสุดท้าย')}
-            ${b('data-te="phrase"', IC.phrase, 'กำหนดช่วงที่คลุมเป็น 1 วลี', '⌘G', 'คลุมเพิ่มแล้วกดอีกครั้ง = รวมเข้าวลีเดิม · ใช้คำนวณย้ายสายตอน Transpose')}
-            ${b('data-te="unphrase"', IC.unphrase, 'ยกเลิกวลี', '⌘⇧G', 'วลีที่เคอร์เซอร์อยู่ หรือทุกวลีในช่วงที่คลุม')}
-            <span class="bsep"></span>
-            ${['', 'r', 'b', 'g', 'o', 'p'].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-tehue="${k}" data-tip="${k ? 'สีตัวเลข' : 'สีปกติ'}|โน้ตที่คลุม หรือโน้ตที่เคอร์เซอร์"><span></span></button>`).join('')}
-            <span class="bsep"></span>
-            ${b('data-te="delnote"', IC.delnote, 'ลบโน้ต', '⌫', 'คลุมไว้ = ลบโน้ตทั้งหมดในบีทที่คลุม')}
-            ${b('data-te="delbeat"', IC.delbeat, 'ลบบีท (หรือบีทที่คลุมไว้)', '⌘−')}
-            ${b('data-te="delbar"', IC.delbar, 'ลบห้องนี้ (หรือห้องที่คลุมไว้)', '⌃−')}
-          </div>
-        </div>
-        <div class="te-row te-sub hide" id="te-sub"></div>`;
+  /* left tool rail (Photoshop-like): one button per group, its tools in a fly-out; คลุมช่วง sits on the rail so it shows when a range is selected */
+  const grp = (id, icon, name, rows) => `<div class="te-grp"><button class="te-rb" data-grp="${id}" data-tip="${name}|">${icon}</button><div class="te-pal te-fly" data-fly="${id}" hidden>${rows.map(r => `<div class="te-row">${r}</div>`).join('')}</div></div>`;
+  const PAL_HTML = [
+    grp('len', noteIcon(4), 'ความยาวโน้ต', [`<span class="te-row" id="te-durs"></span>`,
+      b('data-te="rest"', IC.rest, 'ตัวหยุด', 'R', 'ลบทุกโน้ตในบีท') +
+      split(b('data-te="tup"', IC.tup, 'กลุ่มโน้ตพิเศษ (Tuplet)', '/', '3 · 5 · 6 · 7 · 9 … พยางค์'), 'tup', 'เลือกจำนวนพยางค์') +
+      b('data-nt="tie"', IC.tie, 'โยงเสียง (Tie)', 'L', 'ต่อเสียงจากโน้ตก่อนหน้า')]),
+    grp('dyn', '<span class="tx it serif big">mf</span>', 'ความดัง', [
+      split(b('data-te="dyn"', '<span class="tx it serif big" id="te-dynlab">mf</span>', 'ความดัง (Dynamics)', '', 'ppp … fff'), 'dyn', 'เลือกระดับความดัง') +
+      b('data-bt="hair=cr"', IC.cr, 'ค่อยๆ ดังขึ้น (cresc.)') + b('data-bt="hair=dim"', IC.dim, 'ค่อยๆ เบาลง (dim.)') + b('data-bt="ferm"', IC.ferm, 'Fermata (ค้างเสียง)', 'F')]),
+    grp('acc', IC.acc, 'เน้นเสียง', [
+      b('data-nt="ghost"', IC.ghost, 'โกสโน้ต', 'O') + b('data-nt="acc=1"', IC.acc, 'Accent (เน้นเสียง)', 'A') + b('data-nt="acc=2"', IC.heavy, 'Heavy accent (เน้นหนัก)', '⇧A') +
+      b('data-nt="stac"', IC.stac, 'Staccato (สั้น ขาด)', 'K') + b('data-bt="ring"', IC.ring, 'Let ring', 'I') + b('data-bt="pm"', IC.pm, 'ปาล์มมิวต์', 'P') + b('data-te="dead"', IC.dead, 'โน้ตบอด', 'X')]),
+    grp('leg', IC.hp, 'เลกาโต้ / สไลด์', [
+      b('data-nt="hp"', IC.hp, 'แฮมเมอร์ออน / พูลออฟ', 'H', 'ไปโน้ตถัดไปบนสายเดียวกัน') + b('data-nt="sl=l"', IC.slL, 'Legato slide', '⇧S', 'สไลด์ไปโน้ตถัดไป ไม่ดีดซ้ำ') +
+      b('data-nt="sl"', IC.slS, 'Shift slide', 'S', 'สไลด์ไปโน้ตถัดไป แล้วดีดโน้ตนั้น') + b('data-nt="slIn=u"', IC.slInU, 'สไลด์เข้าจากด้านล่าง') + b('data-nt="slIn=d"', IC.slInD, 'สไลด์เข้าจากด้านบน') +
+      b('data-nt="slOut=d"', IC.slOutD, 'สไลด์ออกลง') + b('data-nt="slOut=u"', IC.slOutU, 'สไลด์ออกขึ้น')]),
+    grp('bend', IC.bend, 'ดันสาย / สั่นสาย', [
+      b('data-te="bend"', IC.bend, 'ดันสาย (Bend)', 'B') + split(b('data-te="wb"', IC.wb, 'Whammy bar', 'W'), 'wb', 'เลือกระยะ / แบบ whammy') +
+      b('data-nt="vib"', IC.vib, 'สั่นสาย (Vibrato)', 'V') + b('data-nt="vib=w"', IC.vibW, 'สั่นสายกว้าง (Wide vibrato)', '⇧V') + b('data-te="trill"', IC.trill, 'Trill (รัวสลับ 2 เฟรต)', 'E') +
+      b('data-te="grace"', IC.grace, 'Grace note (โน้ตประดับ)', 'G', 'เล่นก่อนจังหวะ')]),
+    grp('harmo', IC.harmN, 'ฮาร์โมนิก', [b('data-nt="harm"', IC.harmN, 'ฮาร์โมนิกธรรมชาติ', 'Y') + b('data-nt="harm=a"', IC.harmA, 'ฮาร์โมนิก Artificial (A.H.)', '⇧Y')]),
+    grp('pick', IC.strokeD, 'การดีด', [
+      b('data-bt="brush=d"', IC.brushD, 'กวาดคอร์ดลง', '', 'ลูกศรชี้ไปทางสายที่ดีดทีหลัง') + b('data-bt="brush=u"', IC.brushU, 'กวาดคอร์ดขึ้น') + b('data-bt="rasg"', IC.rasg, 'Rasgueado') +
+      b('data-bt="stroke=d"', IC.strokeD, 'ดีดลง', 'D') + b('data-bt="stroke=u"', IC.strokeU, 'ดีดขึ้น', 'U'),
+      split(b('data-te="trem"', IC.trem, 'Tremolo picking (ดีดรัว)', 'Q'), 'trem', 'เลือกความเร็วการรัว') + b('data-nt="tap"', IC.tap, 'แท็ป', 'T') +
+      b('data-bt="sp=s"', IC.slap, 'Slap') + b('data-bt="sp=p"', IC.pop, 'Pop') + b('data-bt="fade"', IC.fade, 'Fade in (ค่อยๆ เปิดเสียง)')]),
+    grp('bar', IC.rs, 'เครื่องหมายห้อง', [
+      b('data-te="rs"', IC.rs, 'Repeat Open', '[') + b('data-te="re"', IC.re, 'Repeat Close', ']', 'ใส่จำนวนรอบที่เล่น') +
+      b('data-te="alt"', IC.alt, 'ตอนจบ (Alternate ending)', '', 'ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)') + b('data-te="tempo"', IC.tempo, 'Tempo (BPM)', '', 'ตั้งที่ห้องนี้') +
+      b('data-te="ts"', '<span class="tx two" id="te-tslab">4<br>4</span>', 'อัตราจังหวะของห้องนี้'),
+      b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง') + b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้') +
+      b('data-te="mark"', IC.mark, 'ป้ายท่อน (Section)', '', 'ที่ต้นห้องนี้') + b('data-te="text"', IC.text, 'ข้อความบนแทป') + b('data-te="chord"', IC.chord, 'คอร์ด / ไดอะแกรมคอร์ด', '', 'ชื่อคอร์ด และตำแหน่งนิ้ว (ไม่บังคับ)')]),
+    grp('beat', IC.ins, 'บีท / ห้อง', [
+      b('data-te="ins"', IC.ins, 'เพิ่มบีทหลังเคอร์เซอร์', '⌃+') + b('data-te="addbar"', IC.addbar, 'เพิ่มห้องว่างหลังห้องนี้', '⌘+') +
+      b('data-te="split"', IC.split, 'ขึ้นห้องใหม่หลังบีทนี้') + b('data-te="merge"', IC.merge, 'รวมกับห้องถัดไป'),
+      b('data-te="delnote"', IC.delnote, 'ลบโน้ต', '⌫', 'คลุมไว้ = ลบโน้ตทั้งหมดในบีทที่คลุม') + b('data-te="delbeat"', IC.delbeat, 'ลบบีท (หรือบีทที่คลุมไว้)', '⌘−') +
+      b('data-te="delbar"', IC.delbar, 'ลบห้องนี้ (หรือห้องที่คลุมไว้)', '⌃−')]),
+    grp('pitch', IC.semUp, 'ย้ายเสียง', [
+      b('data-te="strup"', IC.strUp, 'ย้ายโน้ตไปสายบน เสียงเดิม', '⌥↑') + b('data-te="strdn"', IC.strDn, 'ย้ายโน้ตไปสายล่าง เสียงเดิม', '⌥↓') +
+      b('data-te="semup"', IC.semUp, 'ขึ้นครึ่งเสียง', '', 'โน้ตทั้งหมดในบีทที่คลุม') + b('data-te="semdn"', IC.semDn, 'ลงครึ่งเสียง', '', 'โน้ตทั้งหมดในบีทที่คลุม') +
+      b('data-te="octup"', IC.octUp, 'ขึ้น 1 อ็อกเทฟ', '', 'โน้ตทั้งหมดในบีทที่คลุม') + b('data-te="octdn"', IC.octDn, 'ลง 1 อ็อกเทฟ', '', 'โน้ตทั้งหมดในบีทที่คลุม')]),
+    grp('harm', IC.harm, 'ไลน์ประสาน', [
+      b('data-te="harm"', IC.harm, 'เพิ่มไลน์ประสาน', '', 'บรรทัดที่ 2 เล่นพร้อมกัน ตัวเลขสีแดง') + b('data-te="harmcopy"', IC.harmTo, 'คัดลอกไปไลน์ประสาน', '', 'เริ่มจากโน้ตของอีกไลน์ แล้วค่อยแก้') +
+      b('data-te="harmdel"', IC.harmdel, 'ลบไลน์ประสานทั้งหมด')]),
+    grp('clip', IC.copy, 'ตัด / คัดลอก / วลี', [
+      b('data-te="cut"', IC.cut, 'ตัด', '⌘X') + b('data-te="copy"', IC.copy, 'คัดลอก', '⌘C') + b('data-te="paste"', IC.paste, 'วางแทรกหลังเคอร์เซอร์', '⌘V') +
+      b('data-te="phrase"', IC.phrase, 'กำหนดช่วงที่คลุมเป็น 1 วลี', '⌘G', 'คลุมเพิ่มแล้วกดอีกครั้ง = รวมเข้าวลีเดิม · ใช้คำนวณย้ายสายตอน Transpose') +
+      b('data-te="unphrase"', IC.unphrase, 'ยกเลิกวลี', '⌘⇧G', 'วลีที่เคอร์เซอร์อยู่ หรือทุกวลีในช่วงที่คลุม')]),
+    grp('hue', '<span class="hue-dot"></span>', 'สีตัวเลข', [['', 'r', 'b', 'g', 'o', 'p'].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-tehue="${k}" data-tip="${k ? 'สีตัวเลข' : 'สีปกติ'}|โน้ตที่คลุม หรือโน้ตที่เคอร์เซอร์"><span></span></button>`).join('')]),
+    `<span class="te-rsep"></span><button class="te-rb" data-te="selmode" data-tip="คลุมช่วง|ติดอยู่ = มีช่วงที่คลุมไว้ · แตะเพื่อยกเลิกการคลุม|⇧← →">${IC.selmode}</button>`
+  ].join('') + '<div class="te-row te-sub hide" id="te-sub"></div>';
 
   function build() {
     if ($('#te')) return;
@@ -226,8 +172,9 @@
         <button class="mini desk" data-te="keys" data-tip="คีย์ลัดทั้งหมด">คีย์ลัด</button>
         <button class="btn" data-te="cancel">ยกเลิก</button><button class="btn pri" data-te="done">เสร็จ</button>
       </div>
+      <div class="te-main"><div class="te-rail" id="te-pal">${PAL_HTML}</div>
       <div class="te-body" id="te-body"><div class="te-keys hide" id="te-keys">${KEYS_HELP}</div><div class="te-svg" id="te-svg"></div><div class="te-info" id="te-info"></div>
-        <div class="te-hint desk">คลิกขวาที่บีทเพื่อเปิดเครื่องมือ</div><div class="te-hint touchonly">แตะบีทเดิมซ้ำเพื่อเปิดเครื่องมือ · กดค้างแล้วลากเพื่อคลุม</div></div>
+        <div class="te-hint touchonly">กดค้างแล้วลากเพื่อคลุม</div></div></div>
       <div class="te-text hide" id="te-text">
         <p class="sub">วางแทปตัวอักษร 6 บรรทัด (e|---0---|…) จากเว็บ ทุกโน้ตจะเป็นเขบ็ต 1 ชั้นไว้ก่อน แล้วค่อยแก้ความยาวในตาราง · ตัวเลขหลังตัว b คือช่องเป้าหมาย (7b9 = ดัน 1 เสียง)</p>
         <textarea class="imp-ta" id="te-ta" spellcheck="false" placeholder="e|-----0-----|&#10;B|---1---1---|&#10;G|-2-------2-|&#10;D|-----------|&#10;A|-----------|&#10;E|-----------|"></textarea>
@@ -236,11 +183,9 @@
       <div class="te-pad" id="te-pad">
         <div class="te-row te-nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button class="bb pad" data-num="${n}">${n}</button>`).join('')}<button class="bb" data-te="dead">x</button><button class="bb warn" data-te="del"><span class="ms" data-fb="⌫">backspace</span></button>
           <button class="bb ic" data-te="left"><span class="ms" data-fb="◀">chevron_left</span></button><button class="bb ic" data-te="right"><span class="ms" data-fb="▶">chevron_right</span></button>
-          <button class="bb ic" data-te="up"><span class="ms" data-fb="▲">expand_less</span></button><button class="bb ic" data-te="down"><span class="ms" data-fb="▼">expand_more</span></button>
-          <button class="bb ic" data-te="pal"><span class="ms" data-fb="⋯">more_horiz</span></button></div>
+          <button class="bb ic" data-te="up"><span class="ms" data-fb="▲">expand_less</span></button><button class="bb ic" data-te="down"><span class="ms" data-fb="▼">expand_more</span></button></div>
       </div>
-      <div class="te-pal" id="te-pal" hidden>${PAL_HTML}
-      </div>`;
+`;
     document.body.appendChild(d);
     d.addEventListener('click', onClick);
     const svg = $('#te-svg');
@@ -251,10 +196,15 @@
     svg.addEventListener('contextmenu', e => {
       e.preventDefault(); const h = hitAt(e.clientX, e.clientY);
       if (h && !(h.v === (st.v || 0) && selRange() && h.i >= selRange()[0] && h.i <= selRange()[1])) { st.anchor = null; goHit(h); }
-      render(); openPal(e.clientX, e.clientY);
+      render();
     });
     // close the palette on a press anywhere else (its own buttons keep it open)
-    d.addEventListener('pointerdown', e => { if (!$('#te-pal').hidden && !e.target.closest('#te-pal,[data-te="pal"]') && e.button !== 2) closePal(); }, true);
+    d.addEventListener('pointerdown', e => { if (fly && !e.target.closest('.te-fly,.te-rb')) closePal(); }, true);
+    // a tool picked in a fly-out closes it, unless it opened options to choose from (bend, tuplet, dynamics …)
+    $('#te-pal').addEventListener('click', e => {
+      const g = e.target.closest('[data-grp]'); if (g) return fly && fly.dataset.fly === g.dataset.grp ? closePal() : openFly(g.dataset.grp);
+      if (e.target.closest('.te-fly button')) setTimeout(() => { if (!st.sub) closePal(); });
+    });
     document.addEventListener('keydown', onKey, true);
   }
 
@@ -348,7 +298,6 @@
     $('#te-info').textContent = (st.block.harm ? (st.v ? 'ไลน์ประสาน · ' : 'ไลน์หลัก · ') : '') + `ห้อง ${cb.bar + 1} · จังหวะ ${cb.k + 1} · สาย ${st.cur.s} (${lab})` + (r ? ` · คลุม ${r[1] - r[0] + 1} จังหวะ` : '') + (T.phraseAt(vc(), b.id) ? ' · อยู่ในวลีที่กำหนดเอง' : '');
     const fl = fillOf()[cb.bar];
     if (!T.barOk(fl)) $('#te-info').textContent += ` · ห้องนี้${fl.have > fl.need ? 'เกิน' : 'ยังไม่ครบ'} (${+fl.have.toFixed(2)}/${fl.need} ตัวดำ)`;
-    if (!$('#te-pal').hidden) placePal();
     const h = L.beatPos.get(cb.beat.id); if (h) {   // keep the cursor's line in view, moving as little as possible
       const body = $('#te-body'), o = svgTop(), y0 = o + h.top - 8, y1 = o + Math.max(h.stB, h.rhY || 0) + 28;
       if (y0 < body.scrollTop) body.scrollTop = y0; else if (y1 > body.scrollTop + body.clientHeight) body.scrollTop = Math.min(y0, y1 - body.clientHeight);
@@ -564,7 +513,6 @@
     dup: () => { const c = grab(), r = selRange(); if (r) st.cur.i = r[1]; insertClip(c); },
     selall: () => { st.anchor = 0; st.cur.i = flat().length - 1; render(); },
     keys: () => { $('#te-keys').classList.toggle('hide'); },
-    pal: () => { if ($('#te-pal').hidden) openPal(); else closePal(); },
     'ascii-replace': () => ascii(false), 'ascii-append': () => ascii(true)
   };
   /** beats of the selection (or the cursor beat), with bar / k */
@@ -725,7 +673,7 @@
   }
   function setMode(m) {
     document.querySelectorAll('#te-mode button').forEach(b => b.classList.toggle('on', b.dataset.temode === m));
-    $('#te-text').classList.toggle('hide', m !== 'text'); $('#te-pad').classList.toggle('hide', m === 'text'); $('#te-body').classList.toggle('hide', m === 'text');
+    $('#te-text').classList.toggle('hide', m !== 'text'); $('#te-pad').classList.toggle('hide', m === 'text'); $('#te-body').classList.toggle('hide', m === 'text'); $('#te-pal').classList.toggle('hide', m === 'text'); closePal();
     if (m === 'grid') render(); else setTimeout(() => $('#te-ta').focus(), 30);
   }
 
@@ -794,7 +742,6 @@
     if (!drag) {
       const same = tt.h.v === (st.v || 0) && tt.h.i === st.cur.i && tt.h.s === st.cur.s, x = tt.x, y = tt.y;
       st.anchor = null; goHit(tt.h); render();
-      if (same) openPal(x, y);
     }
     tt = null; drag = null;
   }
@@ -843,29 +790,24 @@
     else if (kl === 'g') ACT.grace(); else if (kl === 'e') ACT.trill(); else if (kl === 'q') ACT.trem(); else if (kl === 'w') ACT.wb();
     else if (kl === 'h') tech('hp'); else if (kl === 's') tech('sl'); else if (kl === 'v') tech('vib'); else if (kl === 'o') tech('ghost');
     else if (kl === 'y') tech('harm'); else if (kl === 't') tech('tap'); else if (kl === 'l') tech('tie');
-    else if (kl === 'p') tech('pm'); else if (kl === 'i') tech('ring'); else if (kl === 'b') { if ($('#te-pal').hidden) openPal(); ACT.bend(); }
+    else if (kl === 'p') tech('pm'); else if (kl === 'i') tech('ring'); else if (kl === 'b') { openFly('bend'); ACT.bend(); }
     else if (k === '[' || k === '{') ACT.rs(); else if (k === ']') ACT.re();
     else if (k === 'Home') jumpBar(0); else if (k === 'End') { st.cur.i = flat().findIndex(x => x.bar === vc().bars.length - 1); st.anchor = null; render(); }
-    else if (k === 'Escape') { if (!$('#te-pal').hidden) closePal(); else if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
+    else if (k === 'Escape') { if (fly) closePal(); else if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
     else if (k === 'Enter') ACT.play();
     else return;
     e.preventDefault(); e.stopPropagation();
   }
   const toast = m => (root.FFToast ? root.FFToast(m) : alert(m));
-  /* ---------- tool palette (right click / tap the same beat again / ⋯ on touch) ---------- */
-  let palAt = null;
-  function openPal(x, y) {
-    if (x == null) { const p = st.L && st.L.beatPos.get(curBeat().beat.id), r = $('#te-svg').getBoundingClientRect(); x = p ? r.left + p.cx : innerWidth / 2; y = p ? r.top + p.stB : innerHeight / 2; }
-    palAt = { x, y }; $('#te-pal').hidden = false; render();
+  /* ---------- tool rail fly-outs ---------- */
+  let fly = null;
+  function openFly(id) {
+    closePal();
+    const btn = $(`#te-pal [data-grp="${id}"]`), r = btn.getBoundingClientRect(); fly = $(`#te-pal [data-fly="${id}"]`);
+    fly.hidden = false; btn.classList.add('open'); render();
+    fly.style.left = r.right + 8 + 'px'; fly.style.top = Math.max(8, Math.min(r.top, innerHeight - fly.offsetHeight - 8)) + 'px';
   }
-  function closePal() { $('#te-pal').hidden = true; palAt = null; }
-  function placePal() {
-    const el = $('#te-pal'), w = el.offsetWidth, h = el.offsetHeight, m = 8;
-    let x = palAt.x + 6, y = palAt.y + 10;
-    if (x + w > innerWidth - m) x = Math.max(m, palAt.x - w - 6);
-    if (y + h > innerHeight - m) y = Math.max(m, innerHeight - h - m);
-    el.style.left = x + 'px'; el.style.top = y + 'px';
-  }
+  function closePal() { if (!fly) return; fly.hidden = true; $('#te-pal .te-rb.open') && $('#te-pal .te-rb.open').classList.remove('open'); fly = null; if (st && st.sub) { st.sub = null; render(); } }
 
   function open(block, opts = {}) {
     build();

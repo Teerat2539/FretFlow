@@ -552,3 +552,15 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .hue-sw:not([class*=" h-"]) span{background:var(--text)}
 html[data-theme=dark]{--hue-r:#FF6B6B;--hue-b:#64B5F6;--hue-g:#81C784;--hue-o:#FFB74D;--hue-p:#CE93D8}
 @media (prefers-color-scheme:dark){html[data-theme=system]{--hue-r:#FF6B6B;--hue-b:#64B5F6;--hue-g:#81C784;--hue-o:#FFB74D;--hue-p:#CE93D8}}
+/* tab editor: left tool rail with fly-outs */
+.te-main{flex:1;min-height:0;display:flex}
+.te-main>.te-body{flex:1;min-width:0}
+.te-rail{flex-shrink:0;width:54px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;overflow-y:auto;scrollbar-width:none;border-right:1px solid var(--line);background:var(--panel)}
+.te-rail>.te-sub{display:none}
+.te-rb{width:42px;height:42px;flex-shrink:0;border:0;border-radius:9px;background:transparent;color:var(--tab-fg);display:grid;place-items:center;cursor:pointer;font-size:13px}
+.te-rb:hover{background:var(--pal-hover)}
+.te-rb.open,.te-rb.on{background:var(--pal-on);color:#1d1d1f}
+.te-rb svg{display:block}
+.te-rsep{width:28px;height:1px;flex-shrink:0;background:var(--line2);margin:4px 0}
+.hue-dot{display:block;width:18px;height:18px;border-radius:50%;background:conic-gradient(#C62828,#E65100,#2E7D32,#1565C0,#6A1B9A,#C62828)}
+.te-fly{max-width:min(560px,calc(100vw - 80px))}
