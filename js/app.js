@@ -1641,9 +1641,11 @@ function tabGapAt(si, y) {
   const sec = linesEl.querySelector(`.sec[data-sec="${si}"]`); if (!sec) return null;
   const pairs = $$('.pair', sec), n = pairs.length; if (!n) return null;
   let best = null, bd = Infinity;
-  const cand = [[-1, pairs[0].getBoundingClientRect().top, pairs[0], 'before']].concat(pairs.map((pe, li) => [li === n - 1 ? Infinity : li, pe.getBoundingClientRect().bottom, pe, 'after']));
-  for (const c of cand) { const d = Math.abs(c[1] - y); if (d < bd) { bd = d; best = c; } }
-  return best;
+  const r = pairs.map(pe => pe.getBoundingClientRect());
+  // a gap is the whole space between two lyric lines, so a drop below tab lines already there still lands in it
+  const cand = [[-1, r[0].top, r[0].top, pairs[0], 'before']].concat(pairs.map((pe, li) => [li === n - 1 ? Infinity : li, r[li].bottom, li < n - 1 ? r[li + 1].top : r[li].bottom, pe, 'after']));
+  for (const c of cand) { const d = y < c[1] ? c[1] - y : y > c[2] ? y - c[2] : 0; if (d < bd) { bd = d; best = c; } }
+  return best && [best[0], 0, best[3], best[4]];
 }
 function tabDragMove(e) {
   const d = tdrag;
