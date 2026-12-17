@@ -1690,6 +1690,13 @@ function fillTabCopy(si) {
   $('#p-addtab-copy').innerHTML = items.length ? '<div class="mi-sep"></div><div class="sub" style="padding:2px 10px">คัดลอกแทปจากท่อนอื่น</div>' + items.join('') : '';
 }
 document.addEventListener('click', e => {
+  const lf = e.target.closest('[data-tablift]');
+  if (lf) {   // remembered per tab and key (transpose amount)
+    const [si, id, first] = lf.dataset.tablift.split(':'), b = findTab(+si, id), n = ui.transpose; if (!b || !n) return;
+    const lift = b.lift || (b.lift = {}), arr = lift[n] || [], f = +first;
+    lift[n] = arr.includes(f) ? arr.filter(x => x !== f) : arr.concat(f); if (!lift[n].length) delete lift[n]; if (!Object.keys(lift).length) delete b.lift;
+    scheduleSave(); renderPreviewNow(); return;
+  }
   const t = e.target.closest('[data-tabline],[data-tabtog],[data-tabedit],[data-tabdel],[data-addtab]'); if (!t) return;
   if (t.dataset.tabline) { const [si, id, li, d] = t.dataset.tabline.split(':'); setLineBars(+si, id, +li, +d); return; }
   if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k.startsWith('copy:')) { const [, fs, fid] = k.split(':'), src = findTab(+fs, fid); if (src) { const nb = Object.assign(FFTab.clone(src), { id: FFTab.id(), collapsed: false }); delete nb.at; addTabBlock(tabAddSi, nb); toast('คัดลอกแทปจาก ' + (displayNames(song)[+fs] || 'ไม่ระบุท่อน') + ' แล้ว'); } } else if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk), gpStore()); } else if (k === 'ai') { const si = tabAddSi; FFAiTab.start(blk => openTabEditor(si, null, { block: blk })); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
@@ -2005,8 +2012,17 @@ const tabScale = () => ui.pfs / 18;
 const tabChordFn = n => c => transposeChord(c, n, song.key ? useFlats(transposeKey(song.key, n)) : n < 0);
 function tabLayout(block, n, width, scale, phrases) {
   if (ui.noHarm && block.harm) block = { ...block, harm: null };   // ซ่อนไลน์ประสาน: view, preview, PNG and print
-  const r = FFTab.transposeBlock(block, n, song.meta.tuning, tabChordFn(n));
-  return FFTabView.layout(r.block, { width, scale, time: song.meta.time, phrases, warn: r.warn });
+  const r = FFTab.transposeBlock(block, n, song.meta.tuning, tabChordFn(n)), o = { width, scale, time: song.meta.time, phrases, warn: r.warn };
+  let L = FFTabView.layout(r.block, o);
+  if (!n) return L;
+  // tab lines the user moved up a string set in this key (block.lift[n] = first bar of each line)
+  // shortcut: a line is known by its first bar, so it changes if the bars per line change; upgrade to bar ranges if that bites
+  const lift = (block.lift && block.lift[n]) || [], range = sy => Array.from({ length: sy.n }, (_, i) => sy.first + i);
+  const on = L.systems.filter(sy => lift.includes(sy.first));
+  if (on.length) { FFTab.liftBars(r.block, new Set(on.flatMap(range)), song.meta.tuning); L = FFTabView.layout(r.block, o); }
+  const open0 = sy => [r.block, r.block.harm].some(v => v && range(sy).some(bi => v.bars[bi] && v.bars[bi].beats.some(bt => bt.notes.some(x => !x.dead && x.f === 0))));
+  L.lift = L.systems.map(sy => ({ first: sy.first, on: lift.includes(sy.first), open: open0(sy) }));
+  return L;
 }
 /** tab pieces of a preview item by where they go: before the first shown line, after shown line k (up to the next shown line), at the end */
 function tabGroups(it, pcs) {
@@ -2022,7 +2038,10 @@ function tabGroups(it, pcs) {
 function vtabPieceHTML(it, p) {
   const b = p.b, si = it.index, many = it.tabs.length > 1;
   const head = p.head ? `<button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${many ? ' ' + (p.k + 1) : ''}</span></button>` : '';
-  return `<div class="tabblk${b.collapsed ? ' shut' : ''}${p.head ? '' : ' cont'}">${head}${p.L ? `<div class="tabwrap">${tsliceHTML(p, FFTabView.toSVG(p.L))}</div>` : ''}</div>`;
+  // a line with open strings after transposing gets a button to move it up a string set (on = already moved, tap to undo)
+  const lifts = p.L && p.L.lift ? p.L.lift.slice(p.i0, p.i1 + 1).map((x, j) => { const sy = p.L.systems[p.i0 + j];
+    return x.on || x.open ? `<button class="tlift${x.on ? ' on' : ''}" data-tablift="${si}:${b.id}:${x.first}" style="top:${Math.round(sy.stT - 13)}px" data-tip="${x.on ? 'กลับไปใช้สายเปล่า' : 'ขยับขึ้นยกชุด'}|${x.on ? '' : 'ไม่ใช้สายเปล่าในบรรทัดนี้ · จำไว้กับคีย์นี้'}">${x.on ? '↺ สายเปล่า' : '↑ ยกชุด'}</button>` : ''; }).join('') : '';
+  return `<div class="tabblk${b.collapsed ? ' shut' : ''}${p.head ? '' : ' cont'}">${head}${p.L ? `<div class="tabwrap">${tsliceHTML(p, `<div class="tlift-box">${FFTabView.toSVG(p.L)}${lifts}</div>`)}</div>` : ''}</div>`;
 }
 const LINE_BTN_W = 34;
 const etabLayout = b => FFTabView.layout(b, { width: Math.max(300, Math.min(1100, edscroll.clientWidth - 70)) - LINE_BTN_W, scale: 1, time: song.meta.time, phrases: true });
@@ -2405,7 +2424,8 @@ function sanitizeTabs(t) {
       beats: x.beats.filter(Boolean).map(bt => ({ ...bt, id: String(bt.id || FFTab.id()), dur: DUR.includes(+bt.dur) ? +bt.dur : 8, dot: bt.dot === 2 ? 2 : bt.dot ? 1 : 0, tup: FFTab.TUP[bt.tup] ? +bt.tup : 0,
         notes: Array.isArray(bt.notes) ? bt.notes.filter(n => n && +n.s >= 1 && +n.s <= 6).map(n => ({ ...n, s: +n.s, f: clamp(Math.round(+n.f || 0), 0, 30) })) : [] })) })).filter(x => x.beats.length);
   return t.filter(b => b && Array.isArray(b.bars)).map(b => {
-    const o = { id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),
+    const lift = b.lift && typeof b.lift === 'object' ? Object.fromEntries(Object.entries(b.lift).filter(([k, v]) => /^-?\d+$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, v.map(Math.round).filter(x => x >= 0)]).filter(([, v]) => v.length)) : null;
+    const o = { ...(lift && Object.keys(lift).length ? { lift } : {}), id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),
       phrases: phr(b.phrases), bars: bars(b.bars) };
     if (b.at && typeof b.at === 'object') { const at = {}; for (const [k, v] of Object.entries(b.at)) if (/^\d+$/.test(k) && Number.isInteger(+v) && +v >= -1) at[k] = +v; if (Object.keys(at).length) o.at = at; }
     if (b.harm && Array.isArray(b.harm.bars)) { o.harm = { bars: bars(b.harm.bars), phrases: phr(b.harm.phrases) }; FFTab.syncHarm(o, song && song.meta && song.meta.time); }

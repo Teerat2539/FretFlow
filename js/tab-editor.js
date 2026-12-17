@@ -181,10 +181,18 @@
         <div class="dlg-actions"><button class="btn" data-te="ascii-append">ต่อท้ายแทปเดิม</button><button class="btn pri" data-te="ascii-replace">แทนที่ทั้งหมด</button></div>
       </div>
       <div class="te-pad" id="te-pad">
-        <div class="te-row te-nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button class="bb pad" data-num="${n}">${n}</button>`).join('')}<button class="bb" data-te="dead">x</button><button class="bb warn" data-te="del"><span class="ms" data-fb="⌫">backspace</span></button>
-          <button class="bb ic" data-te="left"><span class="ms" data-fb="◀">chevron_left</span></button><button class="bb ic" data-te="right"><span class="ms" data-fb="▶">chevron_right</span></button>
-          <button class="bb ic" data-te="up"><span class="ms" data-fb="▲">expand_less</span></button><button class="bb ic" data-te="down"><span class="ms" data-fb="▼">expand_more</span></button></div>
+        <div class="te-kbhead"><span class="sp"></span><button class="bb ic" data-te="kbhide" aria-label="ซ่อนคีย์บอร์ด"><span class="ms" data-fb="⌄">keyboard_hide</span></button></div>
+        <div class="te-kb">
+          <div class="te-kp">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="bb pad" data-num="${n}">${n}</button>`).join('')}<button class="bb" data-te="durS" aria-label="สั้นลง">−</button><button class="bb pad" data-num="0">0</button><button class="bb" data-te="durL" aria-label="ยาวขึ้น">+</button></div>
+          <div class="te-ktw"><div class="te-row te-kt">
+            <button class="bb" data-te="dot" aria-label="ประจุด">${IC.dot}</button><button class="bb" data-te="rest" aria-label="ตัวหยุด">${IC.rest}</button><button class="bb" data-bt="ring" aria-label="Let ring">${IC.ring}</button><button class="bb" data-bt="pm" aria-label="ปาล์มมิวต์">${IC.pm}</button>
+            <button class="bb" data-nt="hp" aria-label="H/P">${IC.hp}</button><button class="bb" data-nt="sl" aria-label="สไลด์">${IC.slS}</button><button class="bb" data-te="bend" aria-label="ดันสาย">${IC.bend}</button><button class="bb" data-sub="hue" aria-label="สี"><span class="hue-dot"></span></button>
+            <button class="bb" data-te="ins" aria-label="เพิ่มบีท">${IC.ins}</button><button class="bb" data-te="delbeat" aria-label="ลบบีท">${IC.delbeat}</button><button class="bb txt" data-te="addbarB">+ห้องก่อน</button><button class="bb txt" data-te="addbar">+ห้องหลัง</button>
+            <button class="bb" data-te="cut" aria-label="ตัด">${IC.cut}</button><button class="bb" data-te="copy" aria-label="คัดลอก">${IC.copy}</button><button class="bb" data-te="paste" aria-label="วาง">${IC.paste}</button><button class="bb warn" data-te="del" aria-label="ลบโน้ต"><span class="ms" data-fb="⌫">backspace</span></button>
+          </div></div>
+        </div>
       </div>
+      <button class="te-kbshow" data-te="kbshow" hidden aria-label="แสดงคีย์บอร์ด"><span class="ms" data-fb="⌨">keyboard</span></button>
 `;
     document.body.appendChild(d);
     d.addEventListener('click', onClick);
@@ -274,10 +282,10 @@
     const b = cb.beat, n = noteAt();
     $('#te-durs').innerHTML = DURS.slice().reverse().map(d => `<button class="bb${b.dur === d ? ' on' : ''}" data-dur="${d}" data-tip="${DUR_NAME[d]}|+ สั้นลง · − ยาวขึ้น|">${noteIcon(d)}</button>`).join('') +
       `<button class="bb${b.dot === 1 ? ' on' : ''}" data-te="dot" data-tip="โน้ตประจุด||.">${IC.dot}</button><button class="bb${b.dot === 2 ? ' on' : ''}" data-te="ddot" data-tip="โน้ตประจุดคู่||">${IC.ddot}</button>`;
-    const on = (sel, v) => { const x = $('#te-pal ' + sel); if (x) x.classList.toggle('on', !!v); };
-    document.querySelectorAll('#te-pal [data-nt]').forEach(x => { const [k, v] = tv(x.dataset.nt); x.classList.toggle('on', !!n && n[k] === v); });
-    document.querySelectorAll('#te-pal [data-bt]').forEach(x => { const [k, v] = tv(x.dataset.bt); x.classList.toggle('on', b[k] === v); });
-    on('[data-te="rest"]', !b.notes.length); on('[data-te="tup"]', b.tup); on('[data-te="dyn"]', b.dyn); $('#te-dynlab').textContent = b.dyn || st.lastDyn || 'mf';
+    const on = (sel, v) => document.querySelectorAll('#te ' + sel).forEach(x => x.classList.toggle('on', !!v));
+    document.querySelectorAll('#te [data-nt]').forEach(x => { const [k, v] = tv(x.dataset.nt); x.classList.toggle('on', !!n && n[k] === v); });
+    document.querySelectorAll('#te [data-bt]').forEach(x => { const [k, v] = tv(x.dataset.bt); x.classList.toggle('on', b[k] === v); });
+    on('[data-te="rest"]', !b.notes.length); on('.te-kt [data-te="dot"]', b.dot === 1); on('[data-te="tup"]', b.tup); on('[data-te="dyn"]', b.dyn); $('#te-dynlab').textContent = b.dyn || st.lastDyn || 'mf';
     on('[data-te="bend"]', n && n.bend); on('[data-te="wb"]', b.wb); on('[data-te="trem"]', b.trem); on('[data-te="grace"]', n && n.grace); on('[data-te="trill"]', n && n.trill != null);
     on('[data-te="text"]', b.text); on('[data-te="chord"]', b.chord); on('[data-te="pickup"]', st.block.bars[0].pickup);
     $('[data-te="selmode"]').classList.toggle('on', st.anchor != null);
@@ -317,13 +325,15 @@
         BENDS.map(([t, l]) => opt(`data-btype="${t}"`, l, bd && bd.type === t)).join('') + off('data-bamt="0"', 'ไม่ดัน') : '<span class="muted">ใส่ตัวเลขก่อน แล้วเลือกการดันสาย</span>';
     } else if (st.sub === 'tup') h = Object.keys(T.TUP).map(k => opt(`data-tupv="${k}"`, k, b.tup === +k)).join('') + off('data-tupv="0"');
     else if (st.sub === 'dyn') h = V.DYN_SET.map(d => opt(`data-dynv="${d}"`, `<i class="serif">${d}</i>`, b.dyn === d)).join('') + off('data-dynv=""');
+    else if (st.sub === 'hue') h = ['', 'r', 'b', 'g', 'o', 'p'].filter(k => k !== (st.v ? 'b' : 'r')).map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-tehue="${k}"><span></span></button>`).join('');
     else if (st.sub === 'trem') h = [8, 16, 32].map(d => opt(`data-tremv="${d}"`, noteIcon(d), b.trem === d)).join('') + off('data-tremv="0"');
     else if (st.sub === 'wb') h = [-3, -2, -1, -0.5, 0.5, 1].map(a => opt(`data-wbv="${a}"`, (a > 0 ? '+' : '−') + (Math.abs(a) === 0.5 ? '½' : Math.abs(a)), b.wb && b.wb.amt === a)).join('') +
       '<span class="bsep"></span>' + opt('data-wbdip', 'กดแล้วปล่อย (dip)', b.wb && b.wb.dip) + off('data-wbv="0"');
     else if (st.sub === 'grace') h = n && n.grace ? [['', 'ไม่มีเส้นโยง'], ['h', 'H/P'], ['s', 'สไลด์']].map(([l, t]) => opt(`data-gl="${l}"`, t, (n.grace.l || '') === l)).join('') +
       opt('data-te="graceF"', 'เฟรต ' + n.grace.f, false) + off('data-gl="x"', 'เอาออก') : '<span class="muted">กดปุ่มโน้ตประดับที่โน้ตก่อน</span>';
     row.innerHTML = h;
-    const host = $(`#te-pal [data-sub="${st.sub}"],#te-pal [data-te="${st.sub}"]`), r = host && host.closest('.te-row');
+    const box = document.documentElement.classList.contains('touch') ? '#te-pad' : '#te-pal';
+    const host = $(`${box} [data-sub="${st.sub}"],${box} [data-te="${st.sub}"]`), r = host && host.closest('.te-row');
     if (r && r.nextElementSibling !== row) r.after(row);
   }
 
@@ -489,6 +499,13 @@
       change(() => { st.block.bars.forEach((b, i) => { H.bars[i] = { ts: null, beats: b.beats.map(fresh) }; }); H.phrases = []; });
     },
     bend: () => { st.sub = st.sub === 'bend' ? null : 'bend'; render(); },
+    addbarB: () => {   // empty bar before this one
+      const { bi } = locate(st.cur.i), [nu, de] = T.barSigs(st.block, st.opts.time)[bi], d = curBeat().beat.dur;
+      const cnt = Math.max(1, Math.round(nu * 4 / de / T.beatLen(T.mkBeat(d))));
+      change(() => { vc().bars.splice(bi, 0, { ts: null, beats: Array.from({ length: cnt }, () => T.mkBeat(d)) }); insOther(bi, 1); st.anchor = null; st.cur.i = flat().findIndex(x => x.bar === bi); });
+    },
+    durL: () => stepDur(1), durS: () => stepDur(-1),
+    kbhide: () => setKb(true), kbshow: () => setKb(false),
     addbar: () => {
       const { bi } = locate(st.cur.i), [nu, de] = T.barSigs(st.block, st.opts.time)[bi], d = curBeat().beat.dur;
       const cnt = Math.max(1, Math.round(nu * 4 / de / T.beatLen(T.mkBeat(d))));   // rests of the current length fill the bar
@@ -661,6 +678,9 @@
     const b = curBeat().beat;
     if (!b.notes.length) ACT.delbeat(); else if (noteAt()) ACT.del();
   }
+  /** iPad keyboard: hidden by its button or by any key from a hardware keyboard */
+  let kbOff = false;
+  function setKb(off) { kbOff = off; $('#te-pad').classList.toggle('kb-off', off); $('.te-kbshow').hidden = !off; }
   function stepDur(d) {   // d = 1 longer, -1 shorter
     const cur = curBeat().beat.dur, nd = d > 0 ? cur / 2 : cur * 2; if (!DURS.includes(nd)) return;
     change(() => selBeats().forEach(b => { b.dur = nd; }));
@@ -747,6 +767,7 @@
   }
   function onKey(e) {   // a plain ←/→ ends a ⇧ selection; one started with the คลุมช่วง button stays (st.sticky)
     if (!st || $('#te').hidden || /textarea|input/i.test(e.target.tagName)) return;
+    if (!kbOff && document.documentElement.classList.contains('touch')) setKb(true);
     const mod = e.metaKey || e.ctrlKey, k = e.key, kl = k.length === 1 ? k.toLowerCase() : k;
     const tech = name => $(`#te-pal [data-nt="${name}"],#te-pal [data-bt="${name}"]`).click();
     if (mod) {

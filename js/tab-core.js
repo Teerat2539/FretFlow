@@ -121,6 +121,8 @@
     if (!notes.length) return;
     // 1) same strings, frets just shifted — kept whenever every fret stays on the neck
     if (notes.every(x => x.nt.f + n >= 0 && x.nt.f + n <= MAX_FRET)) { notes.forEach(x => { x.nt.f += n; }); return; }
+    // a phrase with chords (3+ strings at once): chords keep their shape, or take a new form; the other notes follow them
+    if (beats.some(bt => bt.notes.filter(x => !x.dead).length >= 3)) return relocateChords(beats, n, tuning, warn);
     // 2) whole phrase moved into one 3NPS hand position; 3) octave up / down when no position fits
     const lo = openPitch(tuning, 6), hi = openPitch(tuning, 1) + MAX_FRET;
     const pMin = Math.min(...notes.map(x => x.p)), pMax = Math.max(...notes.map(x => x.p));
@@ -134,6 +136,99 @@
     const oct = tries[tries.length - 1];
     notes.forEach(x => { const c = candidates(x.p + oct, tuning).sort((a, b) => Math.abs(a.s - x.nt.s) - Math.abs(b.s - x.nt.s))[0]; if (c) { x.nt.s = c.s; x.nt.f = c.f; } });
     warn.push({ kind: 'span', beat: beats[0].id });
+  }
+  /** "ขยับขึ้นยกชุด" for the bars of one tab line: every note one string lower, same pitch (no open strings);
+      when a note is already on string 6, the whole set goes an octave up and one string higher instead. Off-neck notes stay. */
+  function liftBars(block, bars, tuning) {
+    for (const v of [block, block.harm]) {
+      if (!v) continue;
+      const ns = v.bars.flatMap((b, bi) => (bars.has(bi) ? b.beats.flatMap(bt => bt.notes.filter(x => !x.dead)) : []));
+      const oct = ns.some(x => x.s === 6);
+      ns.forEach(x => {
+        const s = oct ? Math.max(1, x.s - 1) : x.s + 1, f = openPitch(tuning, x.s) + x.f + (oct ? 12 : 0) - openPitch(tuning, s);
+        if (f >= 0 && f <= MAX_FRET) { x.s = s; x.f = f; }
+      });
+    }
+  }
+  const pcOf = p => ((p % 12) + 12) % 12;
+  /** chords that still fit after the shift keep their shape; one that falls off the neck takes a new form (CAGED-like:
+      same note names, same bass note, within 4 frets) as near the old spot as possible, on the same strings when it can.
+      Single notes / arpeggios of the phrase move next to the nearest chord. Tied / H-P / slide notes stay linked or lose the link (flagged). */
+  function relocateChords(beats, n, tuning, warn) {
+    beats.forEach(bt => bt.notes.forEach(x => { x._s0 = x.s; }));
+    const anchors = [];
+    beats.forEach((bt, bi) => {
+      const ns = bt.notes.filter(x => !x.dead); if (ns.length < 3) return;
+      if (ns.every(x => x.f + n >= 0 && x.f + n <= MAX_FRET)) ns.forEach(x => { x.f += n; });
+      else {
+        const form = chordForm(ns, n, tuning);
+        if (!form) { warn.push({ kind: 'span', beat: bt.id }); ns.forEach(x => placeNear(x, openPitch(tuning, x.s) + x.f + n, x.f + n, new Set(), tuning, warn, bt.id)); }
+        else {   // lowest new note takes over the lowest old note's techniques, and so on
+          const old = ns.slice().sort((a, b) => openPitch(tuning, a.s) + a.f - openPitch(tuning, b.s) - b.f);
+          form.forEach((c, i) => { const o = old[Math.min(i, old.length - 1)]; if (i < old.length) { o.s = c.s; o.f = c.f; } else bt.notes.push({ ...o, s: c.s, f: c.f }); });
+          old.slice(form.length).forEach(o => { bt.notes.splice(bt.notes.indexOf(o), 1); });
+          bt.notes.sort((a, b) => a.s - b.s);
+        }
+      }
+      const fr = bt.notes.filter(x => !x.dead && x.f > 0).map(x => x.f);
+      anchors.push({ bi, c: fr.length ? fr.reduce((a, b) => a + b, 0) / fr.length : 0 });
+    });
+    beats.forEach((bt, bi) => {
+      const ns = bt.notes.filter(x => !x.dead); if (ns.length >= 3 || !ns.length) return;
+      const a = anchors.reduce((m, x) => (!m || Math.abs(x.bi - bi) < Math.abs(m.bi - bi) ? x : m), null), used = new Set();
+      ns.forEach(x => { placeNear(x, openPitch(tuning, x.s) + x.f + n, a.c, used, tuning, warn, bt.id); used.add(x.s); });
+    });
+    // links: a tied note repeats its note; H/P and slide need the next note on the same string
+    const flat = beats.flatMap((bt, bi) => bt.notes.filter(x => !x.dead).map(x => ({ x, bi, bt })));
+    flat.forEach(({ x, bi, bt }) => {
+      if (!x.tie) return;
+      const prev = [...flat].reverse().find(q => q.bi < bi && q.x._s0 === x._s0);
+      if (!prev || (x.s === prev.x.s && x.f === prev.x.f)) return;
+      if (!bt.notes.some(o => o !== x && o.s === prev.x.s)) { x.s = prev.x.s; x.f = prev.x.f; } else { delete x.tie; warn.push({ kind: 'link', beat: bt.id }); }
+    });
+    flat.forEach(({ x, bi, bt }) => {
+      const next = flat.find(q => q.bi > bi && q.x._s0 === x._s0);
+      if (!(x.hp || x.sl) || !next || next.x.s === x.s) return;
+      const f = openPitch(tuning, next.x.s) + next.x.f - openPitch(tuning, x.s);
+      if (f >= 0 && f <= MAX_FRET && !next.bt.notes.some(o => o !== next.x && o.s === x.s)) { next.x.s = x.s; next.x.f = f; }
+      else { delete x.hp; delete x.sl; warn.push({ kind: 'link', beat: bt.id }); }
+    });
+    beats.forEach(bt => bt.notes.forEach(x => { delete x._s0; }));
+  }
+  /** a note of pitch p onto the free string whose fret is nearest `at` (octave up / down when off the neck) */
+  function placeNear(x, p, at, used, tuning, warn, beatId) {
+    for (const oct of [0, 12, -12]) {
+      const cs = candidates(p + oct, tuning).filter(c => !used.has(c.s)); if (!cs.length) continue;
+      const c = cs.sort((a, b) => cost(a) - cost(b))[0];
+      x.s = c.s; x.f = c.f; if (oct) warn.push({ kind: 'octave', oct, beat: beatId }); return;
+    }
+    function cost(c) { return Math.max(0, Math.abs(c.f - at) - 2) * 2 + Math.abs(c.s - x._s0); }
+  }
+  /** new form for chord notes ns moved n semitones: [{s, f}] low → high, or null */
+  function chordForm(ns, n, tuning) {
+    const P = ns.map(x => openPitch(tuning, x.s) + x.f + n), pcs = new Set(P.map(pcOf)), bass = Math.min(...P), bpc = pcOf(bass);
+    const strs0 = ns.map(x => x.s).sort().join(), fr0 = ns.filter(x => x.f > 0).map(x => x.f);
+    const c0 = fr0.length ? fr0.reduce((a, b) => a + b, 0) / fr0.length : 0;   // where the hand was
+    let best = null, bc = Infinity;
+    for (let w = 0; w + 3 <= MAX_FRET; w++) {
+      const opt = {};
+      for (let st = 1; st <= 6; st++) opt[st] = [0, w, w + 1, w + 2, w + 3].filter((f, i, a) => a.indexOf(f) === i && pcs.has(pcOf(openPitch(tuning, st) + f)));
+      for (let top = 1; top + ns.length - 1 <= 6; top++) {   // sounding strings side by side, as many as before
+        const strs = Array.from({ length: ns.length }, (_, i) => top + i), pick = [];
+        (function go(i) {
+          if (i < strs.length) { for (const f of opt[strs[i]]) { pick[i] = { s: strs[i], f }; go(i + 1); } return; }
+          const low = pick[pick.length - 1], have = new Set(pick.map(c => pcOf(openPitch(tuning, c.s) + c.f)));
+          if (pcOf(openPitch(tuning, low.s) + low.f) !== bpc || have.size !== pcs.size) return;
+          const fr = pick.filter(c => c.f > 0).map(c => c.f), cen = fr.length ? fr.reduce((a, b) => a + b, 0) / fr.length : 0;
+          // open strings belong to first-position forms only; a smaller stretch is easier
+          const mx = fr.length ? Math.max(...fr) : 0, span = fr.length ? mx - Math.min(...fr) : 0, openHigh = mx > 3 && pick.some(c => c.f === 0);
+          const fingers = fr.length ? fr.filter(f => f > mx - span).length + 1 : 0;   // the lowest fret as one barre, one finger for each other note
+          const cost = (strs.join() === strs0 ? 0 : 1000) + (fingers > 4 ? 50 : 0) + (openHigh ? 5 : 0) + span * 0.5 + Math.abs(cen - c0) + Math.abs(openPitch(tuning, low.s) + low.f - bass) / 6;
+          if (cost < bc) { bc = cost; best = pick.slice(); }
+        })(0);
+      }
+    }
+    return best && best.slice().sort((a, b) => openPitch(tuning, a.s) + a.f - openPitch(tuning, b.s) - b.f);
   }
   function candidates(p, tuning) {
     const out = [];
@@ -300,7 +395,7 @@
     return t;
   }
 
-  const api = { TUP, MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, restBar, syncHarm, flatBeats, barSigs, parseTime,
+  const api = { liftBars, TUP, MAX_FRET, SPAN, TUNINGS, TUNING_NAMES, STRING_LABELS, BEND_TXT, tuningName, openPitch, id, clone, mkBeat, mkBlock, beatLen, barFill, barOk, restBar, syncHarm, flatBeats, barSigs, parseTime,
     phraseGroups, phraseAt, transposeBlock, parseAscii, fromSimple, toAscii, noteText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FFTab = api;
 })(typeof window !== 'undefined' ? window : globalThis);
