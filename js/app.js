@@ -566,7 +566,7 @@ let sel = null;            // see SELECTION
 let clip = null;           // { type, data, text }
 let pendingWait = null;    // { s, l, head }  caret parked at a chord-group end -> lyrics make room
 let desiredCol = null;     // visual column kept across ↑↓
-const ui = { selLines: false, move: false, preview: !narrow(), view: 'rendered', compact: false, transpose: 0, pfs: 18, efs: 18, more: false };
+const ui = { noHarm: false, selLines: false, move: false, preview: !narrow(), view: 'rendered', compact: false, transpose: 0, pfs: 18, efs: 18, more: false };
 let cellW = 13;
 Object.defineProperty(ui, 'transpose', { get: () => song.transpose || 0, set: v => { song.transpose = v; }, enumerable: false });
 
@@ -1870,7 +1870,12 @@ function openPop(id, anchor, alignRight) {
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#b-logo,#b-libmenu,#b-key,#b-adv,#b-pvmore,#b-vwmore,#b-vwkey,[data-act="addsec-pop"],[data-sname],[data-skey],[data-gap]')) closeAllPops(); });
 $('#b-logo').addEventListener('click', goBack);
-$('#b-pvmore').addEventListener('click', e => openPop('p-pvmore', e.currentTarget, true));
+$('#b-pvmore').addEventListener('click', e => { harmTogUI(); openPop('p-pvmore', e.currentTarget, true); });
+/** ซ่อน/แสดงไลน์ประสาน menu items: only for a song whose tabs have a harmony line */
+function harmTogUI() {
+  const has = song.sections.some(x => (x.tabs || []).some(b => b.harm));
+  $$('.harm-tog').forEach(m => { m.classList.toggle('hide', !has); m.querySelector('.t').textContent = ui.noHarm ? 'แสดงไลน์ประสาน' : 'ซ่อนไลน์ประสาน'; m.querySelector('.ms').textContent = ui.noHarm ? 'visibility' : 'visibility_off'; });
+}
 $('#b-vwmore').addEventListener('click', e => openPop('p-vwmore', e.currentTarget, true));
 $('#b-vwkey').addEventListener('click', e => openPop('p-vwkey', e.currentTarget, true));
 let keyTarget = null;      // null = song key · number = section index (key change for that section)
@@ -1999,6 +2004,7 @@ pvEl.addEventListener('pointerdown', e => { const s = e.target.closest('.pv-sec'
 const tabScale = () => ui.pfs / 18;
 const tabChordFn = n => c => transposeChord(c, n, song.key ? useFlats(transposeKey(song.key, n)) : n < 0);
 function tabLayout(block, n, width, scale, phrases) {
+  if (ui.noHarm && block.harm) block = { ...block, harm: null };   // ซ่อนไลน์ประสาน: view, preview, PNG and print
   const r = FFTab.transposeBlock(block, n, song.meta.tuning, tabChordFn(n));
   return FFTabView.layout(r.block, { width, scale, time: song.meta.time, phrases, warn: r.warn });
 }
@@ -2418,7 +2424,7 @@ function save() {
       else libPut(songId, { song, updated: Date.now() });
     }
     localStorage.setItem(STORE_KEY, JSON.stringify({ v: 8, id: songId, cur: { s: cur.s, l: cur.l, row: cur.row, col: cur.col },
-      ui: { selLines: ui.selLines, preview: ui.preview, view: ui.view, compact: ui.compact, pfs: ui.pfs } }, noVC));
+      ui: { selLines: ui.selLines, preview: ui.preview, view: ui.view, compact: ui.compact, pfs: ui.pfs, noHarm: ui.noHarm } }, noVC));
     renderSaveInd();
   } catch (e) { ind.textContent = 'บันทึกไม่ได้'; }
 }
@@ -3320,7 +3326,7 @@ function renderView() {
   $('#vw-tpreset').disabled = !n;
   $$('#vw-mode button').forEach(b => b.classList.toggle('on', (b.dataset.pmode === 'compact') === ui.compact));
   const tabs = song.sections.flatMap(x => x.tabs || []);
-  $('#vw-tabs').classList.toggle('hide', !tabs.length);
+  $('#vw-tabs').classList.toggle('hide', !tabs.length); harmTogUI();
   const anyOpen = tabs.some(b => !b.collapsed);
   $('#vw-tabs .ms').textContent = anyOpen ? 'unfold_less' : 'unfold_more';
   $('#vw-tabs .t').textContent = anyOpen ? 'ย่อแทปทั้งหมด' : 'ขยายแทปทั้งหมด';
@@ -3416,6 +3422,7 @@ $('#backup-in').addEventListener('change', async e => {
 Object.assign(ACTIONS, {
   'go-lib': () => openDrawer(), drawer: () => openDrawer(), 'go-view': () => go('view'), 'go-edit': () => go('edit'),
   theme: () => { closeAllPops(); cycleTheme(); },
+  'harm-tog': () => { ui.noHarm = !ui.noHarm; closeAllPops(); harmTogUI(); renderPreviewNow(); scheduleSave(); },
   'tabs-all': () => { const any = song.sections.some(x => (x.tabs || []).some(b => !b.collapsed)); allTabsCollapsed(any); },
   'scroll-toggle': () => scrollToggle(),
   'share-song': () => { closeAllPops(); if (songId) shareSongs([songId]); },

@@ -190,24 +190,25 @@
       if (!bt.notes.length) { drawRest(P, bt, p, G, s); }
       beatMarks(P, bt, p, s, G, numW);
       bt.notes.forEach(n => {
+        const NC = HUE_CSS['h_' + n.hue] ? 'h_' + n.hue : NUM;
         const tie = tieOf(i, n), y = p.stT + (n.s - 1) * G, lab = tie === 'paren' ? '(' + noteLabel(n) + ')' : noteLabel(n), w = tie === 'hide' ? 0 : numW(lab);
         if (tie !== 'hide') {
           P.push({ t: 'R', x: p.cx - w / 2, y: y - fs * 0.55, w, h: fs * 1.1, c: 'bg' });
-          P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: check && !n.dead && (n.f < 0 || n.f > 24) ? 'warn' : n.tie ? 'muted' : NUM, a: 'm', f: 'num', w: 600 });
+          P.push({ t: 'T', x: p.cx, y: y + fs * 0.36, s: lab, size: fs, c: check && !n.dead && (n.f < 0 || n.f > 24) ? 'warn' : n.tie ? 'muted' : NC, a: 'm', f: 'num', w: 600 });
         }
         if (n.grace) {
           const gl = String(n.grace.f), gs = fs * 0.72, gx = p.cx - w / 2 - 7 * s, gwid = (gl.length * 0.6 + 0.2) * gs;
           P.push({ t: 'R', x: gx - gwid / 2, y: y - gs * 0.55, w: gwid, h: gs * 1.1, c: 'bg' });
-          P.push({ t: 'T', x: gx, y: y + gs * 0.36, s: gl, size: gs, c: NUM, a: 'm', f: 'num', w: 600 });
+          P.push({ t: 'T', x: gx, y: y + gs * 0.36, s: gl, size: gs, c: NC, a: 'm', f: 'num', w: 600 });
           if (n.grace.l === 's') P.push({ t: 'L', x1: gx + gwid / 2, y1: y + (n.grace.f < n.f ? 2 : -2) * s, x2: p.cx - w / 2, y2: y + (n.grace.f < n.f ? -2 : 2) * s, c: 'fg', w: 1 });
           else if (n.grace.l === 'h') arc(P, gx, p.cx - 2 * s, y - G * 0.45, 4 * s, 'fg', s, false);
         }
         if (n.trill != null) {
-          P.push({ t: 'T', x: p.cx + w / 2 + 2 * s, y: y + fs * 0.26, s: '(' + n.trill + ')', size: fs * 0.72, c: NUM, a: 's', f: 'num', w: 600 });
+          P.push({ t: 'T', x: p.cx + w / 2 + 2 * s, y: y + fs * 0.26, s: '(' + n.trill + ')', size: fs * 0.72, c: NC, a: 's', f: 'num', w: 600 });
           P.push({ t: 'T', x: p.cx - 6 * s, y: ly.trill + 4 * s, s: 'tr', size: 10.5 * s, c: 'fg', a: 's', f: 'serif', it: true, w: 700 });
           wave(P, p.cx + 6 * s, Math.max(p.cx + 14 * s, p.x1 - 4 * s), ly.trill, s);
         }
-        if ((bt.dur === 2 || bt.dur === 1) && !n.dead && tie !== 'hide') P.push({ t: 'C', cx: p.cx, cy: y, r: Math.max(w / 2, fs * 0.62) + 1.5 * s, c: NUM, w: 1.1 });
+        if ((bt.dur === 2 || bt.dur === 1) && !n.dead && tie !== 'hide') P.push({ t: 'C', cx: p.cx, cy: y, r: Math.max(w / 2, fs * 0.62) + 1.5 * s, c: NC, w: 1.1 });
         const nx = nextOnString(i, n.s), np = nx && beatPos.get(nx.beat.id), sameLine = np && np.li === p.li;
         if (n.tie) { const pv = prevOnString(i, n.s), pp = pv && beatPos.get(pv.beat.id); if (pp && pp.li === p.li) arc(P, pp.cx + (tieOf(flatIdx.get(pv.beat.id), pv.n) === 'hide' ? 0 : 5 * s), p.cx - (tie === 'hide' ? 0 : 5 * s), y + G * 0.55, 6 * s, 'muted', s, true); }
         if (n.hp && sameLine) {
@@ -443,7 +444,10 @@
 
   /* ---------- painters ---------- */
   const FONT = { num: NUM_FONT, serif: SERIF, ui: 'sans-serif' };
-  const cssColor = { fg: 'var(--tab-fg)', num: 'var(--tab-num)', muted: 'var(--tab-line)', acc: 'var(--accent)', bg: 'var(--tab-bg)', err: 'var(--danger)', warn: '#F08C00', num2: 'var(--tab-num2)' };
+  // note colours (n.hue) — only these keys are ever drawn, whatever a file holds
+  const HUE_CSS = { h_r: 'var(--hue-r)', h_b: 'var(--hue-b)', h_g: 'var(--hue-g)', h_o: 'var(--hue-o)', h_p: 'var(--hue-p)' };
+  const HUE_PNG = { h_r: '#C62828', h_b: '#1565C0', h_g: '#2E7D32', h_o: '#E65100', h_p: '#6A1B9A' };
+  const cssColor = { ...HUE_CSS, fg: 'var(--tab-fg)', num: 'var(--tab-num)', muted: 'var(--tab-line)', acc: 'var(--accent)', bg: 'var(--tab-bg)', err: 'var(--danger)', warn: '#F08C00', num2: 'var(--tab-num2)' };
   const r2 = v => Math.round(v * 100) / 100;
   function toSVG(L, cls = '') {
     let h = `<svg class="tabsvg ${cls}" xmlns="http://www.w3.org/2000/svg" width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}">`;
@@ -461,7 +465,7 @@
   function draw(ctx, L, ox, oy, colors) {
     ctx.save(); ctx.translate(ox, oy);
     for (const p of L.prims) {
-      const c = colors[p.c] || p.c;
+      const c = colors[p.c] || HUE_PNG[p.c] || p.c;
       ctx.setLineDash(p.dash || []);
       if (p.t === 'L') { ctx.strokeStyle = c; ctx.lineWidth = p.w; ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.stroke(); }
       else if (p.t === 'T') { ctx.fillStyle = c; ctx.font = `${p.it ? 'italic ' : ''}${p.w || 400} ${p.size}px ${FONT[p.f]}`; ctx.textAlign = p.a === 'm' ? 'center' : p.a === 'e' ? 'right' : 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(p.s, p.x, p.y); }

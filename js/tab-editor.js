@@ -95,7 +95,6 @@
     copy: sv('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
     paste: sv('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6"/>'),
     selmode: sv('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke-dasharray="3 2.5"/><path d="M9 9v6M15 9v6M9 12h6"/>'),
-    selall: sv('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke-dasharray="3 2.5"/><rect x="7" y="9" width="10" height="6" rx="1" ' + FL + '/>'),
     phrase: sv('<path d="M4 10V5h16v5"/><path d="M6 15h12M6 19h12" stroke-width="1.3"/>'),
     unphrase: sv('<path d="M4 10V5h16v5"/><path d="M9 13l6 6M15 13l-6 6"/>'),
     delnote: trash('NOTE'), delbeat: trash('BEAT'), delbar: trash('BAR')
@@ -199,9 +198,10 @@
             ${b('data-te="copy"', IC.copy, 'คัดลอก', '⌘C')}
             ${b('data-te="paste"', IC.paste, 'วางแทรกหลังเคอร์เซอร์', '⌘V')}
             ${b('data-te="selmode"', IC.selmode, 'คลุมช่วง', '⇧← →', 'เริ่มคลุมที่บีทนี้ แล้วเลื่อน/แตะบีทสุดท้าย')}
-            ${b('data-te="selall"', IC.selall, 'คลุมทั้งบล็อก', '⌘A')}
-            ${b('data-te="phrase"', IC.phrase, 'กำหนดช่วงที่คลุมเป็น 1 วลี', '', 'ใช้คำนวณย้ายสายตอน Transpose')}
-            ${b('data-te="unphrase"', IC.unphrase, 'ยกเลิกวลีที่เคอร์เซอร์อยู่')}
+            ${b('data-te="phrase"', IC.phrase, 'กำหนดช่วงที่คลุมเป็น 1 วลี', '⌘G', 'คลุมเพิ่มแล้วกดอีกครั้ง = รวมเข้าวลีเดิม · ใช้คำนวณย้ายสายตอน Transpose')}
+            ${b('data-te="unphrase"', IC.unphrase, 'ยกเลิกวลี', '⌘⇧G', 'วลีที่เคอร์เซอร์อยู่ หรือทุกวลีในช่วงที่คลุม')}
+            <span class="bsep"></span>
+            ${['', 'r', 'b', 'g', 'o', 'p'].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-tehue="${k}" data-tip="${k ? 'สีตัวเลข' : 'สีปกติ'}|โน้ตที่คลุม หรือโน้ตที่เคอร์เซอร์"><span></span></button>`).join('')}
             <span class="bsep"></span>
             ${b('data-te="delnote"', IC.delnote, 'ลบโน้ต', '⌫', 'คลุมไว้ = ลบโน้ตทั้งหมดในบีทที่คลุม')}
             ${b('data-te="delbeat"', IC.delbeat, 'ลบบีท (หรือบีทที่คลุมไว้)', '⌘−')}
@@ -332,7 +332,8 @@
     on('[data-te="text"]', b.text); on('[data-te="chord"]', b.chord); on('[data-te="pickup"]', st.block.bars[0].pickup);
     $('[data-te="selmode"]').classList.toggle('on', st.anchor != null);
     $('[data-te="phrase"]').disabled = st.anchor == null;
-    $('[data-te="unphrase"]').disabled = !T.phraseAt(vc(), b.id);
+    $('[data-te="unphrase"]').disabled = !T.phraseAt(vc(), b.id) && st.anchor == null;
+    document.querySelectorAll('[data-tehue]').forEach(x => x.classList.toggle('hide', x.dataset.tehue === (st.v ? 'b' : 'r')));   // a line's own default colour isn't offered twice
     const hasH = !!st.block.harm;
     $('[data-te="harm"]').classList.toggle('hide', hasH); $('[data-te="harmcopy"]').classList.toggle('hide', !hasH); $('[data-te="harmdel"]').classList.toggle('hide', !hasH);
     const hc = $('[data-te="harmcopy"]'); hc.innerHTML = st.v ? IC.harmFrom : IC.harmTo; hc.dataset.tip = (st.v ? 'คัดลอกจากไลน์หลัก' : 'คัดลอกไปไลน์ประสาน') + '|เริ่มจากโน้ตของอีกไลน์ แล้วค่อยแก้|';
@@ -518,8 +519,19 @@
     },
     metro: () => { const pr = playPrefs(); pr.metro = !pr.metro; playPrefs(pr); $('#te-metro').classList.toggle('on', pr.metro); if (st.playing) { playStop(); ACT.play(); } },
     selmode: () => { st.anchor = st.anchor == null ? st.cur.i : null; st.sticky = st.anchor != null; render(); },
-    phrase: () => { const r = selRange(); if (!r) return; const f = flat(); change(() => { const o = vc(), a = f[r[0]].beat.id, b = f[r[1]].beat.id; o.phrases = (o.phrases || []).filter(p => !T.phraseAt({ bars: o.bars, phrases: [p] }, a) && !T.phraseAt({ bars: o.bars, phrases: [p] }, b)); o.phrases.push({ a, b }); st.anchor = null; }); },
-    unphrase: () => { const id = curBeat().beat.id, o = vc(), p = T.phraseAt(o, id); if (p) change(() => { o.phrases = o.phrases.filter(x => x !== p); }); },
+    phrase: () => {   // ⌘G like "group": the selection plus every phrase it touches becomes one phrase; same range again = nothing
+      const r = selRange(); if (!r) return toast('คลุมช่วงก่อน แล้วค่อยรวมเป็นวลี');
+      const f = flat(), o = vc(), ix = new Map(f.map((x, i) => [x.beat.id, i])); let a = r[0], b = r[1];
+      const hit = (o.phrases || []).filter(p => ix.get(p.a) <= b && ix.get(p.b) >= a);
+      hit.forEach(p => { a = Math.min(a, ix.get(p.a)); b = Math.max(b, ix.get(p.b)); });
+      if (hit.length === 1 && ix.get(hit[0].a) === a && ix.get(hit[0].b) === b) return;
+      change(() => { o.phrases = o.phrases.filter(p => !hit.includes(p)).concat({ a: f[a].beat.id, b: f[b].beat.id }); });
+    },
+    unphrase: () => {
+      const f = flat(), o = vc(), ix = new Map(f.map((x, i) => [x.beat.id, i])), r = selRange() || [st.cur.i, st.cur.i];
+      const hit = (o.phrases || []).filter(p => ix.get(p.a) <= r[1] && ix.get(p.b) >= r[0]);
+      if (hit.length) change(() => { o.phrases = o.phrases.filter(p => !hit.includes(p)); });
+    },
     harm: () => change(() => { st.block.harm = { bars: [], phrases: [] }; T.syncHarm(st.block, st.opts.time); setVoice(1, 1); }),
     harmdel: () => { if (confirm('ลบไลน์ประสานทั้งหมดของแทปนี้?')) change(() => { delete st.block.harm; st.v = 0; }); },
     harmcopy: () => {   // main line → harmony line, a starting point to edit
@@ -651,6 +663,14 @@
     if (msg) toast(msg);
   }
   /** notes a note tool works on: every note in the selection (not muted ones), else the note under the cursor */
+  /** tie on an empty spot: back over rests to the last note on this string, and every rest between becomes that note tied */
+  function tieBack() {
+    const f = flat(), s = st.cur.s; let j = st.cur.i - 1;
+    while (j >= 0 && !f[j].beat.notes.length) j--;
+    const src = j >= 0 && f[j].beat.notes.find(n => n.s === s && !n.dead);
+    if (!src) return toast('ไม่มีโน้ตก่อนหน้าให้ Tie');
+    change(() => { for (let i = j + 1; i <= st.cur.i; i++) { const bt = f[i].beat; bt.notes.push({ s, f: src.f, tie: true, ...(src.hue ? { hue: src.hue } : {}) }); bt.notes.sort((a, c) => a.s - c.s); } });
+  }
   function tgtNotes() { return st.anchor != null ? selBeats().flatMap(b => b.notes.filter(n => !n.dead)) : [noteAt()].filter(Boolean); }
   /** selected beats' notes up / down by n semitones on the same strings (out of 0–24 is kept and shown orange, to fix by hand) */
   function shiftPitch(n) {
@@ -717,6 +737,11 @@
     if (t.dataset.num != null) return typeDigit(+t.dataset.num);
     if (t.dataset.dur) { const d = +t.dataset.dur; return change(() => selBeats().forEach(b => { b.dur = d; })); }
     if (t.dataset.sub) { st.sub = st.sub === t.dataset.sub ? null : t.dataset.sub; return render(); }
+    if (t.dataset.tehue != null) {
+      const k = t.dataset.tehue; if (!tgtNotes().length) return toast(st.anchor != null ? 'ช่วงที่คลุมไม่มีโน้ต' : 'ไม่มีโน้ตที่เคอร์เซอร์');
+      return change(() => tgtNotes().forEach(n => { if (k) n.hue = k; else delete n.hue; }));
+    }
+    if (t.dataset.nt === 'tie' && st.anchor == null && !noteAt()) return tieBack();
     if (t.dataset.nt) {
       const [k, v] = tv(t.dataset.nt); if (!tgtNotes().length) return toast(st.anchor != null ? 'ช่วงที่คลุมไม่มีโน้ต' : 'ใส่ตัวเลขที่สายนี้ก่อน');
       return change(() => { const ms = tgtNotes(), off = ms.every(m => m[k] === v); ms.forEach(m => { if (off) delete m[k]; else m[k] = v; if (k === 'hp' && m.hp) delete m.sl; if (k === 'sl' && m.sl) delete m.hp; }); });
@@ -782,6 +807,7 @@
       if (kl === 'z') e.shiftKey ? ACT.redo() : ACT.undo();
       else if (kl === 'c') ACT.copy(); else if (kl === 'x') ACT.cut(); else if (kl === 'v') ACT.paste();
       else if (kl === 'a') ACT.selall(); else if (kl === 'd') ACT.dup();
+      else if (kl === 'g') e.shiftKey ? ACT.unphrase() : ACT.phrase();
       // Guitar Pro: ⌃+ insert beat, ⌘− delete beats, ⌘+ insert bar, ⌃− delete bar
       else if (plus) e.ctrlKey && !e.metaKey ? ACT.ins() : ACT.addbar();
       else if (minus) e.ctrlKey && !e.metaKey ? ACT.delbar() : ACT.delbeat();
