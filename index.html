@@ -40,7 +40,7 @@
 <!-- ======================= EDIT ======================= -->
 <div class="page" id="page-edit" hidden>
 <header class="topbar">
-  <button class="logo" id="b-logo" data-tip="เมนู"><span class="ms" data-fb="♪">music_note</span></button>
+  <button class="logo" id="b-logo" data-tip="กลับ|ส่วนที่ยังไม่บันทึกจะไม่แสดงในหน้าอื่น แต่ยังอยู่ตอนกลับมาแก้ไข"><span class="ms" data-fb="←">arrow_back</span></button>
   <input class="fld-in" id="t-title" placeholder="ชื่อเพลง" autocomplete="off" spellcheck="false">
   <input class="fld-in" id="t-artist" placeholder="ศิลปิน" autocomplete="off" spellcheck="false">
   <button class="tb" id="b-key" data-tip="คีย์ของเพลง"><span class="k" id="key-lbl">—</span><span class="ms" data-fb="▾">expand_more</span></button>
@@ -60,6 +60,8 @@
     <div class="rsep"></div>
     <button class="rb" id="r-undo" data-keep data-tip="ย้อนกลับ|ยกเลิกการแก้ไขล่าสุด|⌘Z"><span class="ms" data-fb="↶">undo</span></button>
     <button class="rb" id="r-redo" data-keep data-tip="ทำซ้ำ|นำการแก้ไขที่ย้อนไปกลับมา|⌘⇧Z"><span class="ms" data-fb="↷">redo</span></button>
+    <div class="rgap"></div>
+    <button class="rb warn" id="r-discard" data-keep data-tip="ทิ้งฉบับร่าง|กลับไปเป็นฉบับที่บันทึกล่าสุด" disabled><span class="ms" data-fb="⌫">delete_sweep</span></button>
   </aside>
 
   <main class="edwrap" id="edwrap">
@@ -131,20 +133,6 @@
 <div id="tip"></div>
 
 <!-- popovers -->
-<div class="pop menu" id="p-menu" hidden>
-  <button class="mi" data-act="go-lib"><span class="ms" data-fb="☰">library_music</span> คลังเพลง</button>
-  <button class="mi" data-act="go-view"><span class="ms" data-fb="👁">visibility</span> ดูเพลงนี้</button>
-  <button class="mi" data-act="theme"><span class="ms theme-ic" data-fb="◐">brightness_auto</span> ธีม (มืด · สว่าง · ตามเครื่อง)</button>
-  <div class="mi-sep"></div>
-  <button class="mi" data-act="new"><span class="ms" data-fb="＋">add</span> เพลงใหม่</button>
-  <button class="mi desk" data-act="open"><span class="ms" data-fb="📂">folder_open</span> เปิดไฟล์มาแก้ไข <span class="mk">⌘O</span></button>
-  <button class="mi desk" data-act="savefile"><span class="ms" data-fb="💾">save</span> บันทึกลงโฟลเดอร์ <span class="mk">⌘S</span></button>
-  <button class="mi desk" data-act="library"><span class="ms" data-fb="📂">folder_open</span> ไฟล์ในโฟลเดอร์</button>
-  <div class="mi-sep"></div>
-  <button class="mi" data-act="find"><span class="ms" data-fb="⌕">search</span> ค้นหา / แทนที่ <span class="mk">⌘F</span></button>
-  <button class="mi desk" data-act="folder-setup"><span class="ms" data-fb="📁">create_new_folder</span> ตั้งค่าโฟลเดอร์เก็บเพลง</button>
-  <button class="mi" data-act="help"><span class="ms" data-fb="?">help</span> วิธีใช้</button>
-</div>
 <div class="pop" id="p-key" hidden>
   <div class="pk-head" id="pk-head"></div>
   <h4>Major</h4><div class="kgrid" id="kg-maj"></div>

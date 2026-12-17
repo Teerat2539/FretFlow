@@ -11,6 +11,7 @@
   /* Classic Paper — light */
   --bg:#F5EFE3; --surface:#FBF8F1; --panel:#EFE8DA; --panel2:#E8E0CF; --line:#DDD3C0; --line2:#CDC2AC;
   --text:#2B2B2B; --muted:#6B6457; --dim:#9A9384;
+  --hue-r:#C62828; --hue-b:#1565C0; --hue-g:#2E7D32; --hue-o:#E65100; --hue-p:#6A1B9A;
   --accent:#1F4E79; --accent-bg:#E1E9F1; --on-accent:#ffffff; --chord:#C0392B; --chord-bg:#F5DCD5; --chord-line:#C0392B; --on-chord:#ffffff;
   --danger:#B42318; --ok:#2E7D32; --sel:#D5E1EC; --tx:#1F4E79; --tx-bg:#E1E9F1;
   --tab-fg:#2B2B2B; --tab-num:#1F4E79; --tab-num2:#9B1C1C; --tab-line:#A39A88; --tab-bg:var(--bg); --shadow:rgba(60,45,20,.14); --pal-btn:#ECE6DA; --pal-hover:#E1D9C9; --pal-on:#F6C96B;
@@ -528,3 +529,26 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .lf-src{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);flex:none}
 .lf-src.main{border-color:var(--accent);color:var(--accent)}
 .lf-have{font-size:11px;color:var(--muted);flex:none}
+
+/* drafts */
+.rgap{height:34px}
+.rb.warn{color:var(--danger)}
+.lp-draft{color:#F08C00;font-size:.8em}
+.has-draft{position:relative}
+.has-draft::after{content:'';position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#F08C00}
+/* tab lines placed between lyric lines */
+.tslice{overflow:hidden;position:relative}
+.etab.cont{border-top:0;padding-top:0}
+.mode-move .tslice{cursor:grab;outline:1px dashed var(--line2);border-radius:6px}
+.tslice.dragging{opacity:.45}
+.pair.tgap-after{box-shadow:0 3px 0 var(--accent)}
+.pair.tgap-before{box-shadow:0 -3px 0 var(--accent)}
+.c.w2{flex-basis:calc(var(--cell) * 2);width:calc(var(--cell) * 2)}
+/* lyric colours and ( … ) in italics */
+.h-r{color:var(--hue-r)}.h-b{color:var(--hue-b)}.h-g{color:var(--hue-g)}.h-o{color:var(--hue-o)}.h-p{color:var(--hue-p)}
+.pv .it{font-style:italic}
+.hue-sw{width:34px;min-width:34px;padding:0}
+.hue-sw span{display:block;width:18px;height:18px;margin:auto;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px var(--line2)}
+.hue-sw:not([class*=" h-"]) span{background:var(--text)}
+html[data-theme=dark]{--hue-r:#FF6B6B;--hue-b:#64B5F6;--hue-g:#81C784;--hue-o:#FFB74D;--hue-p:#CE93D8}
+@media (prefers-color-scheme:dark){html[data-theme=system]{--hue-r:#FF6B6B;--hue-b:#64B5F6;--hue-g:#81C784;--hue-o:#FFB74D;--hue-p:#CE93D8}}

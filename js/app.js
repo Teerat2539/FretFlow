@@ -80,6 +80,41 @@ const isBar = s => BAR_SYMS.has(s);
 /* ---- Line model helpers ---- */
 // line = { lyrics: string, chords: [{col, text}] }  (col = grapheme column)
 const mkLine = (lyrics = '', chords = []) => ({ lyrics, chords });
+/* lyric colours: line.hue = { t: the lyrics they were set on, r: [[from, to, key], …] } (grapheme ranges).
+   Edits inside a line are followed by comparing t with the lyrics now (a typed letter takes the colour before it). */
+const HUES = ['r', 'b', 'g', 'o', 'p'];
+const HUE_PNG = { r: '#C62828', b: '#1565C0', g: '#2E7D32', o: '#E65100', p: '#6A1B9A' };
+function setHue(line, arr) {
+  const r = []; (arr || []).forEach((k, i) => { if (!k) return; const last = r[r.length - 1]; if (last && last[2] === k && last[1] === i) last[1] = i + 1; else r.push([i, i + 1, k]); });
+  if (r.length) line.hue = { t: line.lyrics, r }; else delete line.hue;
+}
+/** colour key of every grapheme ('' = the theme's text colour), or null when the line has none */
+function hueArr(line) {
+  const h = line.hue; if (!h) return null;
+  const spread = (r, n) => { const a = new Array(n).fill(''); for (const [x, y, k] of r) for (let i = x; i < y && i < n; i++) a[i] = k; return a; };
+  const g = graphemes(line.lyrics);
+  if (h.t !== line.lyrics) {
+    const o = graphemes(h.t), oa = spread(h.r, o.length); let p = 0, q = 0;
+    while (p < o.length && p < g.length && o[p] === g[p]) p++;
+    while (q < o.length - p && q < g.length - p && o[o.length - 1 - q] === g[g.length - 1 - q]) q++;
+    const fill = o.length - p - q > 0 ? oa[p] : p > 0 ? oa[p - 1] : '';
+    setHue(line, oa.slice(0, p).concat(new Array(g.length - p - q).fill(fill), oa.slice(o.length - q)));
+    if (!line.hue) return null;
+  }
+  return spread(line.hue.r, g.length);
+}
+/** lyric text as [text, italic, colour] runs: text in ( … ) is italic, brackets included; st.d carries an open "(" to the next line */
+function lyrSegs(text, g0, hue, st) {
+  const out = []; let cur = null;
+  graphemes(text).forEach((x, i) => {
+    if (x === '(') st.d++;
+    const it = st.d > 0, k = (hue && hue[g0 + i]) || '';
+    if (x === ')' && st.d > 0) st.d--;
+    if (cur && cur[1] === it && cur[2] === k) cur[0] += x; else out.push(cur = [x, it, k]);
+  });
+  return out;
+}
+const lyrHTML = (text, g0, hue, st) => lyrSegs(text, g0, hue, st).map(([t, it, k]) => it || k ? `<span class="${it ? 'it' : ''}${k ? ' h-' + k : ''}">${esc(t)}</span>` : esc(t)).join('');
 const DIR_RE = /^\s*\{[^{}]*\}\s*$/;
 const isDirective = l => !l.chords.length && DIR_RE.test(l.lyrics);
 const isEmptyLine = l => !l.chords.length && !l.lyrics.trim();
@@ -466,15 +501,15 @@ function sectionSig(s) {
 /** chunks for one line: [{chords:[...], text, extra}] */
 function lineChunks(line, n, fl) {
   const g = graphemes(line.lyrics), Lg = g.length, ch = line.chords;
-  if (!ch.length) return { chordOnly: false, plain: true, chunks: [{ chords: [], text: line.lyrics }] };
+  if (!ch.length) return { chordOnly: false, plain: true, chunks: [{ chords: [], text: line.lyrics, g0: 0 }] };
   const groups = []; ch.forEach(t => { if (t.chain && groups.length) groups[groups.length - 1].push(t); else groups.push([t]); });
   const chunks = [];
-  if (groups[0][0].col > 0 && Lg) chunks.push({ chords: [], text: g.slice(0, groups[0][0].col).join(''), extra: 0 });
+  if (groups[0][0].col > 0 && Lg) chunks.push({ chords: [], text: g.slice(0, groups[0][0].col).join(''), extra: 0, g0: 0 });
   groups.forEach((gr, k) => {
     const head = gr[0];
     const next = k + 1 < groups.length ? groups[k + 1][0].col : Math.max(Lg, head.col);
     const width = gr.reduce((s3, t) => s3 + tlen(t) + 1, -1);
-    chunks.push({ chords: gr.map(t => transposeChord(t.text, n, fl)), text: g.slice(head.col, next).join(''), extra: k + 1 < groups.length ? Math.max(0, next - Math.max(head.col + width, Lg)) : 0 });
+    chunks.push({ g0: head.col, chords: gr.map(t => transposeChord(t.text, n, fl)), text: g.slice(head.col, next).join(''), extra: k + 1 < groups.length ? Math.max(0, next - Math.max(head.col + width, Lg)) : 0 });
   });
   return { chordOnly: !Lg || !line.lyrics.trim(), plain: false, chunks };
 }
@@ -499,10 +534,10 @@ function previewModel(song, n, compact) {
     }
     seen.add(sg);
     const k = secKey(song, i), sfl = k ? useFlats(transposeKey(k, n)) : fl;
-    const lines = s.lines.filter(l => !isEmptyLine(l)).map(l => lineChunks(l, n, sfl));
+    const lines = s.lines.map((l, li) => [l, li]).filter(([l]) => !isEmptyLine(l)).map(([l, li]) => Object.assign(lineChunks(l, n, sfl), { src: li, hue: hueArr(l) }));
     const inl = !lyr || sectionGroup(s.name) === 'music';
     const label = !names[i] ? null : (compact && !labelShown(s) ? null : (inl ? 'inline' : 'above'));
-    items.push({ kind: 'section', name: names[i], group: sectionGroup(s.name), indent: sectionIndent(s), label, labelOn: !!names[i] && (!compact || labelShown(s)), star: compact ? (star[sg] || '') : '', keyChange: kc[i], lines, index: i, hasLyrics: lyr, tabs: s.tabs || [] });
+    items.push({ kind: 'section', name: names[i], group: sectionGroup(s.name), indent: sectionIndent(s), label, labelOn: !!names[i] && (!compact || labelShown(s)), star: compact ? (star[sg] || '') : '', keyChange: kc[i], lines, nLines: s.lines.length, index: i, hasLyrics: lyr, tabs: s.tabs || [] });
   });
   items.forEach(it => { if (it.kind === 'repeat') it.text = '( ' + it.stars.join(' , ') + ' )'; });
   return { key: tk, items };
@@ -524,6 +559,8 @@ const narrow = () => matchMedia('(max-width:900px)').matches;
 
 const blankSong = () => ({ title: '', artist: '', key: '', meta: { time: '', tempo: '', capo: '', tuning: '' }, style: { font: '', chordFont: '' }, file: '', transpose: 0, sections: [mkSection('')] });
 let song = blankSong(), songId = null;
+let editing = false, editFrom = 'view', baseSig = null;   // see "drafts"
+
 const cur = { s: 0, l: 0, row: 'lyric', col: 0 };
 let sel = null;            // see SELECTION
 let clip = null;           // { type, data, text }
@@ -602,11 +639,13 @@ function ensureValid() {
    Moving the caret never opens a gap (it made the lyrics jump and split Thai words). */
 function layoutLine(line, s, l) {
   const ch = line.chords, gaps = [], groups = []; let shift = 0, maxEnd = 0, k = 0, prevEnd = -1;
+  const wide = []; graphemes(line.lyrics).forEach((x, i) => { const n = glyphFit(x).n; if (n > 1) wide.push({ a: i + 1, G: n - 1 }); });
+  const wideBefore = c => wide.reduce((t, x) => t + (x.a <= c ? x.G : 0), 0);
   const caretHere = cur.row === 'chord' && cur.s === s && cur.l === l;
   while (k < ch.length) {
     const head = ch[k]; let j = k + 1; while (j < ch.length && ch[j].chain) j++;
     let G = 0;
-    const natural = head.col + shift, minStart = prevEnd < 0 ? 0 : prevEnd + 1;
+    const natural = head.col + wideBefore(head.col) + shift, minStart = prevEnd < 0 ? 0 : prevEnd + 1;
     if (natural < minStart) G += minStart - natural;              // pre-gap: lyrics make room for this chord
     let v = natural + G;
     for (let q = k; q < j; q++) { ch[q].vc = v; v += tlen(ch[q]) + 1; }
@@ -618,6 +657,7 @@ function layoutLine(line, s, l) {
     groups.push({ a: head.col, from: ch[k].vc, to: lastEnd });
     k = j;
   }
+  if (wide.length) { gaps.push(...wide); gaps.sort((x, y) => x.a - y.a); }
   const V = g => { let s2 = 0; for (const x of gaps) if (x.a <= g) s2 += x.G; return g + s2; };
   const inv = (c, raw) => {   // raw: ignore chord names, map to the lyric column itself (chord dragging)
     if (!raw) for (const gr of groups) if (c >= gr.from && c <= gr.to) return { g: gr.a, chord: true };   // on / at the end of a chord → its syllable
@@ -648,15 +688,17 @@ function toGrapheme(s, l, v) { const ln = LN(s, l); return clamp(layoutLine(ln, 
 
 /* ---------- rendering: editor ---------- */
 const scaleCache = new Map(); let measureCtx = null;
-function glyphScale(gr) {
-  if (gr === ' ') return 1;
+/** cells a lyric grapheme takes in the editor grid: wide ones (ณ ญ ฒ, ทำ น้ำ …) take 2 at full size; only wider still are squeezed */
+function glyphFit(gr) {
+  if (gr === ' ') return GF1;
   let s = scaleCache.get(gr); if (s !== undefined) return s;
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
   measureCtx.font = `${ui.efs}px ${THAI_FONT}`;
-  const w = measureCtx.measureText(gr).width;
-  s = w > cellW * 1.04 ? Math.max(0.55, cellW / w) : 1;
+  const w = measureCtx.measureText(gr).width, n = w > cellW * 1.04 ? 2 : 1;
+  s = { n, sc: w > n * cellW * 1.04 ? Math.max(0.55, n * cellW / w) : 1 };
   scaleCache.set(gr, s); return s;
 }
+const GF1 = { n: 1, sc: 1 };
 function nameOptions(name) {
   const opts = ['', ...SECTION_NAMES];
   if (name && !opts.includes(name)) opts.splice(1, 0, name);
@@ -668,7 +710,7 @@ function pairHTML(si, li) {
   const lo = layoutLine(line, si, li);
   const caretV = isCur ? (cRow ? cur.col : lo.V(cur.col)) : 0;
   const width = Math.max(lo.V(Lg), lo.chordEnd, isCur ? caretV + 1 : 0) + 4;
-  const lyrAt = new Array(width).fill(-1);
+  const lyrAt = new Array(width).fill(-1), hue = hueArr(line);
   for (let gi = 0; gi < Lg; gi++) { const vc = lo.V(gi); if (vc < width) lyrAt[vc] = gi; }
   const target = cRow ? lo.V(lo.inv(cur.col).g) : -1;
   const psel = selPairHit(si, li), ls = selLyricRange(si, li), cs = selChordRange(si, li);
@@ -689,11 +731,14 @@ function pairHTML(si, li) {
   h += `</div><div class="row lrow${lRow ? ' act' : ''}" data-row="lyric">`;
   for (let c = 0; c < width; c++) {
     const gi = lyrAt[c], gr = gi >= 0 ? g[gi] : ''; let k = 'c';
+    const fit = gr ? glyphFit(gr) : GF1;
     if (ls && gi >= 0 && gi >= ls[0] && gi < ls[1]) k += ' sel';
     if (lRow && c === caretV) k += ' lcaret';
     if (cRow && c === target) k += ' guide';
     let st = '';
-    if (gr) { const sc = glyphScale(gr); if (sc < 1) st = ` style="transform:scaleX(${sc.toFixed(3)})"`; }
+    if (hue && gi >= 0 && hue[gi]) k += ' h-' + hue[gi];
+    if (fit.n > 1) { k += ' w' + fit.n; c += fit.n - 1; }   // a wide letter fills its own cell and the empty one after it
+    if (fit.sc < 1) st = ` style="transform:scaleX(${fit.sc.toFixed(3)})"`;
     h += `<span class="${k}"${st}>${gr ? esc(gr) : ''}</span>`;
   }
   h += '</div>';
@@ -716,16 +761,37 @@ function secHTML(si, dname) {
     const first = s.lines.find(l => l.lyrics.trim()) || s.lines.find(l => l.chords.length);
     h += `<div class="ssum">${first ? esc(first.lyrics.trim() || first.chords.map(c => c.text).join(' ')) : '(ว่าง)'} · ${s.lines.length} บรรทัด</div>`;
   } else {
-    h += '<div class="sb">';
-    for (let li = 0; li < s.lines.length; li++) h += pairHTML(si, li);
-    h += '</div>';
-    (s.tabs || []).forEach((b, k) => {
-      h += `<div class="etab${b.collapsed ? ' shut' : ''}" data-etab="${b.id}"><div class="etab-h"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${s.tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button><span class="sp"></span>` +
-        `<button class="ib" data-tabedit="${si}:${b.id}" data-tip="แก้ไขแทป">${I('edit', '✎')}</button><button class="ib del" data-tabdel="${si}:${b.id}" data-tip="ลบแทปบล็อกนี้">${I('delete', '🗑')}</button></div>` +
-        (b.collapsed ? '' : tabSheetHTML(si, b, etabLayout(b), true)) + '</div>';
-    });
+    const pcs = tabPieces(s.tabs, etabLayout, s.lines.length), put = pos => pcs.filter(p => p.pos === pos).map(p => etabPieceHTML(si, p)).join('');
+    h += '<div class="sb">' + put(-1);
+    for (let li = 0; li < s.lines.length; li++) h += pairHTML(si, li) + put(li);
+    h += '</div>' + put(Infinity);
   }
   return h + '</div>';
+}
+/** one piece of an edit-page tab block: its header (with the first system) and / or a run of systems */
+function etabPieceHTML(si, p) {
+  const b = p.b, s = song.sections[si], k = p.k;
+  const head = !p.head ? '' : `<div class="etab-h"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${s.tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button><span class="sp"></span>` +
+    `<button class="ib" data-tabedit="${si}:${b.id}" data-tip="แก้ไขแทป">${I('edit', '✎')}</button><button class="ib del" data-tabdel="${si}:${b.id}" data-tip="ลบแทปบล็อกนี้">${I('delete', '🗑')}</button></div>`;
+  return `<div class="etab${b.collapsed ? ' shut' : ''}${p.head ? '' : ' cont'}" data-etab="${b.id}">${head}${p.L ? tsliceHTML(p, tabSheetHTML(si, b, p.L, true), ` data-tslice="${si}:${b.id}"`) : ''}</div>`;
+}
+/** a run of systems cut out of the whole sheet (the sheet is drawn whole, so ties / repeats across lines look the same) */
+const tsliceHTML = (p, inner, attr = '') => `<div class="tslice"${attr} style="height:${Math.ceil(p.y1 - p.y0)}px"><div style="margin-top:${-Math.floor(p.y0)}px">${inner}</div></div>`;
+/** tab blocks cut into runs of systems by where each system sits: b.at = { system index: lyric line it follows (-1 = above the first) };
+    systems without a place stay at the section end (pos Infinity). Collapsed blocks are one header-only piece. */
+function tabPieces(tabs, layoutOf, nLines) {
+  const out = [];
+  const place = (b, i) => { const a = b.at && b.at[i]; return a != null && a >= -1 && a < nLines - 1 ? a : Infinity; };
+  (tabs || []).forEach((b, k) => {
+    if (b.collapsed) { out.push({ b, k, pos: place(b, 0), head: true, L: null }); return; }
+    const L = layoutOf(b), sy = L.systems;
+    sy.forEach((y, i) => {
+      const pos = place(b, i), y0 = i ? y.top : 0, y1 = i + 1 < sy.length ? sy[i + 1].top : L.height, last = out[out.length - 1];
+      if (last && last.b === b && last.pos === pos && last.i1 === i - 1) { last.i1 = i; last.y1 = y1; }
+      else out.push({ b, k, pos, head: i === 0, L, i0: i, i1: i, y0, y1 });
+    });
+  });
+  return out;
 }
 /** re-render only these pairs [[s, l], …] (caret moves, chord drag); false if a full render is needed */
 let shownSel = false, shownAt = null;
@@ -813,8 +879,20 @@ function splitRaw() {
   const inTail = t => groupHead(line.chords, t).col >= c;
   const tail = line.chords.filter(inTail).map(t => ({ ...t, col: t.col - c }));
   line.chords = line.chords.filter(t => !inTail(t));
-  sec.lines.splice(i + 1, 0, mkLine(g.slice(c).join(''), normalizeChords(tail)));
+  const hu = hueArr(line), nl = mkLine(g.slice(c).join(''), normalizeChords(tail));
+  sec.lines.splice(i + 1, 0, nl);
   line.lyrics = g.slice(0, c).join(''); cur.l = i + 1; cur.col = 0;
+  if (hu) { setHue(line, hu.slice(0, c)); setHue(nl, hu.slice(c)); }
+}
+/** colours of line a followed by line b (lines being joined), or null */
+function joinHue(a, b) { const x = hueArr(a), y = hueArr(b); return x || y ? (x || new Array(gLen(a.lyrics)).fill('')).concat(y || new Array(gLen(b.lyrics)).fill('')) : null; }
+/** colour the selected lyrics (k '' = back to the theme colour); the selection stays */
+function applyHue(k) {
+  const keep = sel, hits = [];
+  song.sections.forEach((s, si) => s.lines.forEach((line, li) => { const r = selPairHit(si, li) ? [0, gLen(line.lyrics)] : selLyricRange(si, li); if (r && r[1] > r[0]) hits.push([line, r]); }));
+  if (!hits.length) return toast('คลุมเนื้อร้องก่อน แล้วค่อยเลือกสี');
+  edit('hue', () => hits.forEach(([line, r]) => { const a = hueArr(line) || new Array(gLen(line.lyrics)).fill(''); for (let i = r[0]; i < r[1]; i++) a[i] = k; setHue(line, a); }), false);
+  sel = keep; renderEditor(false); renderBar(); schedulePreview();
 }
 function lyricInsert(text) {
   text = String(text).replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/​/g, '');
@@ -838,9 +916,9 @@ function lyricBackspace() {
   edit('struct', () => {
     if (isEmptyLine(line)) { sec.lines.splice(i, 1); cur.l = i - 1; cur.col = gLen(prev.lyrics); return; }
     if (isEmptyLine(prev)) { sec.lines.splice(i - 1, 1); cur.l = i - 1; cur.col = 0; return; }
-    const off = gLen(prev.lyrics);
+    const off = gLen(prev.lyrics), hu = joinHue(prev, line);
     prev.chords.push(...line.chords.map(t => ({ ...t, col: t.col + off })));
-    prev.lyrics += line.lyrics; normalizeChords(prev.chords);
+    prev.lyrics += line.lyrics; normalizeChords(prev.chords); if (hu) setHue(prev, hu);
     sec.lines.splice(i, 1); cur.l = i - 1; cur.col = off;
   });
 }
@@ -850,9 +928,9 @@ function lyricDelete() {
   const next = sec.lines[i + 1]; if (!next) return;
   edit('struct', () => {
     if (isEmptyLine(next)) { sec.lines.splice(i + 1, 1); return; }
-    const off = g.length;
+    const off = g.length, hu = joinHue(line, next);
     line.chords.push(...next.chords.map(t => ({ ...t, col: t.col + off })));
-    line.lyrics += next.lyrics; normalizeChords(line.chords); sec.lines.splice(i + 1, 1);
+    line.lyrics += next.lyrics; normalizeChords(line.chords); sec.lines.splice(i + 1, 1); if (hu) setHue(line, hu);
   });
 }
 function insertEmptyPairBelow() { edit('struct', () => { SEC().lines.splice(cur.l + 1, 0, mkLine('')); cur.l++; cur.col = 0; }); }
@@ -1376,7 +1454,7 @@ ta.addEventListener('keydown', e => {
     if (lk === 'f') { e.preventDefault(); openFind(); return; }
     if (lk === 'o') { e.preventDefault(); openFile(); return; }
     if (lk === 'p') { e.preventDefault(); doPrint(); return; }
-    if (lk === 's') { e.preventDefault(); saveToFolder(); return; }
+    if (lk === 's') { e.preventDefault(); saveSong(); return; }
     if (k === 'Enter') { e.preventDefault(); insertEmptyPairBelow(); return; }
     if (k === 'ArrowLeft' || k === 'ArrowRight') {          // ⌘←/→ line start / end · ⌘⇧←/→ select to there
       e.preventDefault(); const to = k === 'ArrowLeft' ? 0 : rowEnd();
@@ -1500,6 +1578,7 @@ document.addEventListener('pointerdown', e => { if (!linesEl.contains(e.target))
 document.addEventListener('keydown', () => { lastDown = null; }, true);
 linesEl.addEventListener('pointerdown', e => {
   lastPtr = e.pointerType;
+  if (ui.move && e.button === 0 && e.target.closest('.tslice') && !e.target.closest('button')) { e.preventDefault(); startTabDrag(e, e.target.closest('.tslice')); return; }
   if (e.target.closest('.sh') || e.target.closest('.sgap') || e.target.closest('.etab')) return;
   if (e.pointerType === 'mouse' && e.button === 0) {
     const now = Date.now(), near = lastDown && now - lastDown.t < 450 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 6;
@@ -1532,6 +1611,7 @@ linesEl.addEventListener('click', e => {
 window.addEventListener('pointermove', e => {
   if (cdrag) return dragChordTo(e);
   if (sdrag) return sectionDragMove(e);
+  if (tdrag) return tabDragMove(e);
   if (!drag || !(e.buttons & 1)) return;
   const h = pairAtPoint(e.clientX, e.clientY); if (!h) return;
   if (drag.kind === 'pairs') { if (!sel || pcmp(sel.b, h)) { sel = { type: 'pairs', a: sel ? sel.a : h, b: { s: h.s, l: h.l } }; cur.s = h.s; cur.l = h.l; renderEditor(false); renderStatus(); renderBar(); } return; }
@@ -1546,8 +1626,42 @@ window.addEventListener('pointermove', e => {
   if (selEmpty()) sel = null;
   renderEditor(false); renderStatus(); renderBar();
 });
-window.addEventListener('pointerup', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(); drag = null; });
-window.addEventListener('pointercancel', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(true); drag = null; });
+window.addEventListener('pointerup', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(); if (tdrag) tabDragEnd(); drag = null; });
+window.addEventListener('pointercancel', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(true); if (tdrag) tabDragEnd(true); drag = null; });
+/* ---------- move tool: drag one tab line (system) between the lyric lines of its own section ---------- */
+let tdrag = null;
+function startTabDrag(e, sl) {
+  const [si, id] = sl.dataset.tslice.split(':'), b = findTab(+si, id); if (!b) return;
+  const L = etabLayout(b), y = e.clientY - sl.firstElementChild.getBoundingClientRect().top;   // y on the whole sheet
+  let i = 0; L.systems.forEach((q, j) => { if (q.top <= y) i = j; });
+  tdrag = { si: +si, id, i, x0: e.clientX, y0: e.clientY, moved: false, gap: null, el: sl };
+}
+/** gaps of a section: -1 above the first line, li below line li; the one below the last line = the section end */
+function tabGapAt(si, y) {
+  const sec = linesEl.querySelector(`.sec[data-sec="${si}"]`); if (!sec) return null;
+  const pairs = $$('.pair', sec), n = pairs.length; if (!n) return null;
+  let best = null, bd = Infinity;
+  const cand = [[-1, pairs[0].getBoundingClientRect().top, pairs[0], 'before']].concat(pairs.map((pe, li) => [li === n - 1 ? Infinity : li, pe.getBoundingClientRect().bottom, pe, 'after']));
+  for (const c of cand) { const d = Math.abs(c[1] - y); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+function tabDragMove(e) {
+  const d = tdrag;
+  if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+  if (!d.moved) { d.moved = true; d.el.classList.add('dragging'); }
+  const er = edscroll.getBoundingClientRect();
+  if (e.clientY < er.top + 40) edscroll.scrollTop -= 12; else if (e.clientY > er.bottom - 40) edscroll.scrollTop += 12;
+  const g = tabGapAt(d.si, e.clientY); $$('.tgap-before,.tgap-after', linesEl).forEach(x => x.classList.remove('tgap-before', 'tgap-after'));
+  d.gap = g ? g[0] : null; if (g) g[2].classList.add('tgap-' + g[3]);
+}
+function tabDragEnd(cancel) {
+  const d = tdrag; tdrag = null; if (!d) return;
+  $$('.tgap-before,.tgap-after,.tslice.dragging', linesEl).forEach(x => x.classList.remove('tgap-before', 'tgap-after', 'dragging'));
+  const b = findTab(d.si, d.id); if (cancel || !d.moved || d.gap == null || !b) return;
+  const now = b.at && b.at[d.i] != null && b.at[d.i] < song.sections[d.si].lines.length - 1 ? b.at[d.i] : Infinity; if (now === d.gap) return;
+  edit('tabmove', () => { const at = b.at || {}; if (d.gap === Infinity) delete at[d.i]; else at[d.i] = d.gap; if (Object.keys(at).length) b.at = at; else delete b.at; }, false);
+  toast(d.gap === Infinity ? 'ย้ายแทปบรรทัดนี้ไปท้ายท่อนแล้ว' : d.gap < 0 ? 'ย้ายแทปบรรทัดนี้ไปไว้บนสุดของท่อนแล้ว' : `ย้ายแทปบรรทัดนี้ไปไว้ใต้บรรทัดที่ ${d.gap + 1} แล้ว`);
+}
 // double-click = select the whole row (or the whole pair with "select lines" on).
 // mousedown.detail is used because re-rendering after the first click can stop the browser's own dblclick event.
 
@@ -1578,7 +1692,8 @@ function fillTabCopy(si) {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tabline],[data-tabtog],[data-tabedit],[data-tabdel],[data-addtab]'); if (!t) return;
   if (t.dataset.tabline) { const [si, id, li, d] = t.dataset.tabline.split(':'); setLineBars(+si, id, +li, +d); return; }
-  if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k.startsWith('copy:')) { const [, fs, fid] = k.split(':'), src = findTab(+fs, fid); if (src) { const nb = Object.assign(FFTab.clone(src), { id: FFTab.id(), collapsed: false }); addTabBlock(tabAddSi, nb); toast('คัดลอกแทปจาก ' + (displayNames(song)[+fs] || 'ไม่ระบุท่อน') + ' แล้ว'); } } else if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk), gpStore()); } else if (k === 'ai') { const si = tabAddSi; FFAiTab.start(blk => openTabEditor(si, null, { block: blk })); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
+  if (t.dataset.addtab) { closeAllPops(); const k = t.dataset.addtab; if (k.startsWith('copy:')) { const [, fs, fid] = k.split(':'), src = findTab(+fs, fid); if (src) { const nb = Object.assign(FFTab.clone(src), { id: FFTab.id(), collapsed: false }); delete nb.at; addTabBlock(tabAddSi, nb); toast('คัดลอกแทปจาก ' + (displayNames(song)[+fs] || 'ไม่ระบุท่อน') + ' แล้ว'); } } else if (k === 'gp') { if (window.FFGp) FFGp.pick(blk => addTabBlock(tabAddSi, blk), gpStore()); } else if (k === 'ai') { const si = tabAddSi; FFAiTab.start(blk => openTabEditor(si, null, { block: blk })); } else openTabEditor(tabAddSi, null, { text: k === 'ascii' }); return; }
+  if (ui.move && t.classList.contains('tabwrap')) return;
   const [si, id] = (t.dataset.tabtog || t.dataset.tabedit || t.dataset.tabdel).split(':');
   if (t.dataset.tabtog) toggleTab(+si, id); else if (t.dataset.tabedit) openTabEditor(+si, id, { at: t.classList.contains('tabwrap') && findTab(+si, id) ? tabTapAt(findTab(+si, id), t, e) : null }); else deleteTab(+si, id);
 });
@@ -1659,7 +1774,8 @@ function renderBar() {
   const pasteBtn = clip ? BI('paste', 'content_paste', '📋', 'วาง|' + K_MOD + 'V') : '';
   if (sel && !sel.chordTok) {
     row1 = BI('sel-copy', 'content_copy', '⧉', 'คัดลอก|' + K_MOD + 'C', 'pri') + BI('sel-cut', 'content_cut', '✂', 'ตัด|' + K_MOD + 'X') + BI('paste', 'content_paste', '📋', 'วาง|' + K_MOD + 'V') +
-      BI('sel-del', 'delete', '🗑', 'ลบ|Delete', 'warn') + BI('sel-cancel', 'close', '✕', 'ยกเลิกการคลุม|Esc') + more();
+      BI('sel-del', 'delete', '🗑', 'ลบ|Delete', 'warn') + BI('sel-cancel', 'close', '✕', 'ยกเลิกการคลุม|Esc') +
+      (sel.type === 'lyric' || sel.type === 'pairs' ? '<span class="bsep"></span>' + ['', ...HUES].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-keep data-act="hue" data-hue="${k}" data-tip="${k ? 'สีตัวอักษร' : 'สีปกติ'}|ส่วนที่คลุม"><span></span></button>`).join('') : '') + more();
     if (ui.more) row2 = BI('sel-tp-', 'remove', '−', 'Transpose ส่วนที่คลุม ลงครึ่งเสียง') + BI('sel-tp+', 'add', '+', 'Transpose ส่วนที่คลุม ขึ้นครึ่งเสียง') + BB('sel-enh', '♯↔♭', 'สลับ # / b ในส่วนที่คลุม', 'mono');
   } else if (cur.row === 'chord') {
     const sk = secKey(song, cur.s), dia = sk ? diatonic(sk) : [];
@@ -1702,10 +1818,10 @@ const ACTIONS = {
   'edge-left': () => chordEdgeJump(-1), 'edge-right': () => chordEdgeJump(1),
   newline: () => doEnter(), newpair: insertEmptyPairBelow, bksp: doBackspace,
   paste: () => pasteClip(),
-  'sel-copy': () => copySel(), 'sel-cut': () => cutSel(), 'sel-del': deleteSel, 'sel-cancel': clearSel,
+  hue: b => applyHue(b.dataset.hue || ''), 'sel-copy': () => copySel(), 'sel-cut': () => cutSel(), 'sel-del': deleteSel, 'sel-cancel': clearSel,
   'sel-tp-': () => transposeSel(-1), 'sel-tp+': () => transposeSel(1), 'sel-enh': enharmonicSel,
   'addsec-pop': (b) => openSecName(b, null),
-  savefile: () => { closeAllPops(); saveToFolder(); }, 'folder-setup': () => { closeAllPops(); setupFolder(true); },
+  savefile: () => { closeAllPops(); saveSong(); }, 'folder-setup': () => { closeAllPops(); setupFolder(true); },
   new: () => { closeAllPops(); closeModal('m-lib'); save(); openModal('m-new'); },
   'new-blank': () => { closeModal('m-new'); newSong(); go('edit'); },
   'new-import': () => { closeModal('m-new'); openImport('', true); },
@@ -1753,7 +1869,7 @@ function openPop(id, anchor, alignRight) {
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#b-logo,#b-libmenu,#b-key,#b-adv,#b-pvmore,#b-vwmore,#b-vwkey,[data-act="addsec-pop"],[data-sname],[data-skey],[data-gap]')) closeAllPops(); });
-$('#b-logo').addEventListener('click', e => openPop('p-menu', e.currentTarget));
+$('#b-logo').addEventListener('click', goBack);
 $('#b-pvmore').addEventListener('click', e => openPop('p-pvmore', e.currentTarget, true));
 $('#b-vwmore').addEventListener('click', e => openPop('p-vwmore', e.currentTarget, true));
 $('#b-vwkey').addEventListener('click', e => openPop('p-vwkey', e.currentTarget, true));
@@ -1857,19 +1973,24 @@ function buildPreview(n, width, full) {
     h += `<div class="pv-sec" style="--lv:${it.indent};--gc:${col}"><div class="pv-ctl">${eye}<button data-ind="${it.index}:-1" data-tip="เยื้องน้อยลง">${I('format_indent_decrease', '◂')}</button><button data-ind="${it.index}:1" data-tip="เยื้องมากขึ้น">${I('format_indent_increase', '▸')}</button><button data-ind="${it.index}:r" data-tip="กลับค่าเริ่มต้น">${I('restart_alt', '↺')}</button></div>`;
     if (it.keyChange) h += `<div><span class="pv-key">Key ${esc(it.keyChange)}</span></div>`;
     if (it.label === 'above') h += `<div><span class="pv-badge">${esc(it.name)}</span></div>`;
+    const tg = tabGroups(it, tabPieces(it.tabs, b => tabLayout(b, n, Math.max(230, full ? full : (width || 600) - it.indent * ui.pfs * 2.65), tabScale(), false), it.nLines));
+    const vt = list => list.map(p => vtabPieceHTML(it, p)).join('');
+    h += vt(tg.before);
+    const ps = { d: 0 };   // "(" still open from an earlier line of this section
     it.lines.forEach((ln, k) => {
+      if (k) h += vt(tg.after[k - 1]);
       const pre = (k === 0 && it.label === 'inline' ? `<span class="pv-badge inl">${esc(it.name)}</span>` : '') + (k === 0 && it.star ? `<span class="pv-star">${it.star}</span>` : '');
-      if (ln.plain) { h += `<div class="pl"><span class="ck"><span class="ly">${pre}${esc(ln.chunks[0].text) || '&nbsp;'}</span></span></div>`; return; }
+      if (ln.plain) { h += `<div class="pl"><span class="ck"><span class="ly">${pre}${lyrHTML(ln.chunks[0].text, 0, ln.hue, ps) || '&nbsp;'}</span></span></div>`; return; }
       h += `<div class="pl${ln.chordOnly ? ' conly' : ''}">`;
       if (pre) h += ln.chordOnly ? `<span class="ck"><span class="ch">${pre}</span></span>` : `<span class="ck"><span class="ch">&nbsp;</span><span class="ly">${pre}</span></span>`;
       ln.chunks.forEach(c => {
-        h += `<span class="ck"${c.extra > 0 ? ` style="min-width:${(c.extra * 0.55).toFixed(2)}em"` : ''}><span class="ch">${c.chords.length ? c.chords.map(x => `<span class="${isChordName(x) || isBar(x) ? '' : 'tx'}">${esc(x)}</span>`).join(' ') : '&nbsp;'}</span><span class="ly">${c.text ? esc(c.text) : '&nbsp;'}</span></span>`;
+        h += `<span class="ck"${c.extra > 0 ? ` style="min-width:${(c.extra * 0.55).toFixed(2)}em"` : ''}><span class="ch">${c.chords.length ? c.chords.map(x => `<span class="${isChordName(x) || isBar(x) ? '' : 'tx'}">${esc(x)}</span>`).join(' ') : '&nbsp;'}</span><span class="ly">${c.text ? lyrHTML(c.text, c.g0, ln.hue, ps) : '&nbsp;'}</span></span>`;
       });
       h += '</div>';
     });
     if (!it.lines.length && it.label === 'inline') h += `<div><span class="pv-badge">${esc(it.name)}</span></div>`;
-    h += tabsViewHTML(it.index, it.tabs, n, full ? full : (width || 600) - it.indent * ui.pfs * 2.65);
-    h += '</div>';
+    if (it.lines.length) h += vt(tg.after[it.lines.length - 1]);
+    h += vt(tg.end) + '</div>';
   }
   return h + '</div>';
 }
@@ -1881,17 +2002,27 @@ function tabLayout(block, n, width, scale, phrases) {
   const r = FFTab.transposeBlock(block, n, song.meta.tuning, tabChordFn(n));
   return FFTabView.layout(r.block, { width, scale, time: song.meta.time, phrases, warn: r.warn });
 }
-/** read-only tab blocks under a section, transposed by n; every block can be collapsed / expanded */
-function tabsViewHTML(si, tabs, n, width) {
-  if (!tabs || !tabs.length) return '';
-  return tabs.map((b, k) => `<div class="tabblk${b.collapsed ? ' shut' : ''}"><button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${tabs.length > 1 ? ' ' + (k + 1) : ''}</span></button>` +
-    (b.collapsed ? '' : `<div class="tabwrap">${FFTabView.toSVG(tabLayout(b, n, Math.max(230, width), tabScale(), false))}</div>`) + '</div>').join('');
+/** tab pieces of a preview item by where they go: before the first shown line, after shown line k (up to the next shown line), at the end */
+function tabGroups(it, pcs) {
+  const src = it.lines.map(l => l.src), g = { before: [], after: it.lines.map(() => []), end: [] };
+  for (const p of pcs) {
+    if (p.pos === Infinity || !src.length) { g.end.push(p); continue; }
+    let k = -1; src.forEach((s0, j) => { if (s0 <= p.pos) k = j; });
+    (k < 0 ? g.before : g.after[k]).push(p);
+  }
+  return g;
+}
+/** read-only tab piece (view / preview), transposed; the header (collapse / expand) comes with the first system */
+function vtabPieceHTML(it, p) {
+  const b = p.b, si = it.index, many = it.tabs.length > 1;
+  const head = p.head ? `<button class="tabtog" data-tabtog="${si}:${b.id}" data-tip="${b.collapsed ? 'แสดงแทป' : 'ย่อแทป'}">${I(b.collapsed ? 'expand_more' : 'expand_less', b.collapsed ? '▸' : '▾')}<span>TAB${many ? ' ' + (p.k + 1) : ''}</span></button>` : '';
+  return `<div class="tabblk${b.collapsed ? ' shut' : ''}${p.head ? '' : ' cont'}">${head}${p.L ? `<div class="tabwrap">${tsliceHTML(p, FFTabView.toSVG(p.L))}</div>` : ''}</div>`;
 }
 const LINE_BTN_W = 34;
 const etabLayout = b => FFTabView.layout(b, { width: Math.max(300, Math.min(1100, edscroll.clientWidth - 70)) - LINE_BTN_W, scale: 1, time: song.meta.time, phrases: true });
 /** the beat / string under a tap on an edit-page tab, so the editor opens there */
 function tabTapAt(b, wrap, e) {
-  wrap = linesEl.querySelector(`.tabwrap[data-tabedit="${wrap.dataset.tabedit}"]`) || wrap;   // the editor may have re-rendered on this click
+  if (!wrap.isConnected) wrap = linesEl.querySelector(`.tabwrap[data-tabedit="${wrap.dataset.tabedit}"]`) || wrap;   // the editor may have re-rendered on this click
   const svg = wrap.querySelector('svg'); if (!svg || !e.clientX) return null;
   const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const h = etabLayout(b).hits.find(q => x >= q.x0 && x < q.x1 && y >= q.top && y < q.bottom);
@@ -1976,15 +2107,20 @@ function renderSongImage(opts) {
     if (it.keyChange) { const s = 'Key ' + it.keyChange, bw = tw(s, fB) + 20; ops.push({ t: 'kbadge', s, x: x0, y: y + 2, w: bw, h: FS + 4, f: fB }); y += FS + 12; }
     if (it.label === 'above') { const bw = tw(it.name, fB) + 20; ops.push({ t: 'badge', s: it.name, x: x0, y: y + 2, w: bw, h: FS + 4, c: GROUP_COLOR[it.group], f: fB }); y += FS + 12; }
     if (!it.lines.length && it.label === 'inline') { const bw = tw(it.name, fB) + 20; ops.push({ t: 'badge', s: it.name, x: x0, y: y + 2, w: bw, h: FS + 4, c: GROUP_COLOR[it.group], f: fB }); y += FS + 12; }
+    const tg = tabGroups(it, tabPieces(it.tabs, tb => tabLayout(tb, ui.transpose, maxX - x0, FS / 22 * 1.15, false), it.nLines));
+    const putTabs = list => { for (const p of list) { if (!p.L) continue; y += 6; ops.push({ t: 'tab', L: p.L, x: x0, y: y - p.y0, clip: [y, p.y1 - p.y0] }); y += p.y1 - p.y0; } };
+    putTabs(tg.before);
+    const ps = { d: 0 };
     it.lines.forEach((ln, k) => {
+      if (k) putTabs(tg.after[k - 1]);
       let pre = '', badge = null;
       if (k === 0 && it.label === 'inline') badge = it.name;
       if (k === 0 && it.star) pre = it.star + ' ';
       // build drawable chunks
       const parts = [];
       if (badge) parts.push({ badge, w: tw(badge, fB) + 20 + 10 });
-      if (ln.plain) parts.push({ c: '', l: pre + ln.chunks[0].text });
-      else { if (pre) parts.push({ c: '', l: pre }); ln.chunks.forEach(c => parts.push({ c: c.chords.join(' '), l: c.text, extra: c.extra })); }
+      if (ln.plain) parts.push({ c: '', l: pre + ln.chunks[0].text, seg: [[pre, false, '']].concat(lyrSegs(ln.chunks[0].text, 0, ln.hue, ps)) });
+      else { if (pre) parts.push({ c: '', l: pre }); ln.chunks.forEach(c => parts.push({ c: c.chords.join(' '), l: c.text, extra: c.extra, seg: lyrSegs(c.text, c.g0, ln.hue, ps) })); }
       const hasCh = !ln.plain, hasLy = !ln.chordOnly;
       let x = x0, rowTop = y;
       const rowH = (hasCh ? CH : 0) + (hasLy ? LY : 0) || LY;
@@ -1999,12 +2135,14 @@ function renderSongImage(opts) {
         const cy = q.y + (hasCh ? CH * 0.82 : 0), ly = q.y + (hasCh ? CH : 0) + LY * 0.78;
         if (q.p.badge) ops.push({ t: 'badge', s: q.p.badge, x: q.x, y: q.y + (hasCh ? CH - FS * 0.95 : 4), w: q.p.w - 10, h: FS + 4, c: GROUP_COLOR[it.group], f: fB });
         if (q.p.c) ops.push({ t: 'text', s: q.p.c, x: q.x, y: cy, f: fC });
-        if (q.p.l && hasLy) ops.push({ t: 'text', s: q.p.l, x: q.x, y: ly, f: fL });
-        if (q.p.l && !hasLy && !hasCh) ops.push({ t: 'text', s: q.p.l, x: q.x, y: q.y + LY * 0.78, f: fL });
+        const lyr = yy => { let xx = q.x; for (const [t, itl, hk] of q.p.seg || [[q.p.l, false, '']]) { if (!t) continue; const f = itl ? 'italic ' + fL : fL; ops.push({ t: 'text', s: t, x: xx, y: yy, f, c: hk && HUE_PNG[hk] }); xx += tw(t, f); } };
+        if (q.p.l && hasLy) lyr(ly);
+        if (q.p.l && !hasLy && !hasCh) lyr(q.y + LY * 0.78);
       }
       y += rowH + 2;
     });
-    for (const tb of it.tabs) { if (tb.collapsed) continue; const L = tabLayout(tb, ui.transpose, maxX - x0, FS / 22 * 1.15, false); y += 6; ops.push({ t: 'tab', L, x: x0, y }); y += L.height; }
+    if (it.lines.length) putTabs(tg.after[it.lines.length - 1]);
+    putTabs(tg.end);
     y += FS * 0.9;
   }
   const H = Math.ceil(y + M);
@@ -2013,11 +2151,11 @@ function renderSongImage(opts) {
   const ctx = cv.getContext('2d'); ctx.scale(scale, scale);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'alphabetic';
   for (const o of ops) {
-    if (o.t === 'tab') { FFTabView.draw(ctx, o.L, o.x, o.y, { fg: '#111', num: '#111', num2: '#9B1C1C', muted: '#8a8a8a', acc: '#111', bg: '#fff' }); continue; }
+    if (o.t === 'tab') { ctx.save(); ctx.beginPath(); ctx.rect(0, o.clip[0], 1e6, o.clip[1]); ctx.clip(); FFTabView.draw(ctx, o.L, o.x, o.y, { fg: '#111', num: '#111', num2: '#9B1C1C', muted: '#8a8a8a', acc: '#111', bg: '#fff' }); ctx.restore(); continue; }
     if (o.t === 'rule') { ctx.fillStyle = '#333'; ctx.fillRect(M - 16, o.y, W - (M - 16) * 2, 4); continue; }
     if (o.t === 'kbadge') { ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(o.x, o.y, o.w, o.h, 6) : ctx.rect(o.x, o.y, o.w, o.h); ctx.stroke(); ctx.fillStyle = '#b45309'; ctx.font = o.f; ctx.textAlign = 'left'; ctx.fillText(o.s, o.x + 10, o.y + o.h * 0.78); continue; }
     if (o.t === 'badge') { ctx.fillStyle = o.c; const r = o.h / 2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(o.x, o.y, o.w, o.h, r) : ctx.rect(o.x, o.y, o.w, o.h); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = o.f; ctx.textAlign = 'left'; ctx.fillText(o.s, o.x + 10, o.y + o.h * 0.78); continue; }
-    ctx.fillStyle = '#111'; ctx.font = o.f; ctx.textAlign = o.al || 'left'; ctx.fillText(o.s, o.x, o.y);
+    ctx.fillStyle = o.c || '#111'; ctx.font = o.f; ctx.textAlign = o.al || 'left'; ctx.fillText(o.s, o.x, o.y);
   }
   if (opts.wm) {
     ctx.save(); ctx.globalAlpha = opts.wmOp; ctx.fillStyle = opts.wmColor; ctx.font = `${opts.wmWeight} ${opts.wmSize}px ${LF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2103,7 +2241,7 @@ $('#chord-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.pre
 
 /* new song / import */
 function newSong() {
-  save(); songId = newSongId(); song = blankSong(); linkHandle = null; Object.assign(cur, { s: 0, l: 0, row: 'lyric', col: 0 }); sel = null; resetHistory();
+  save(); editing = false; baseSig = null; songId = newSongId(); song = blankSong(); linkHandle = null; Object.assign(cur, { s: 0, l: 0, row: 'lyric', col: 0 }); sel = null; resetHistory();
   renderAll(); save(); setTimeout(() => $('#t-title').focus(), 50);
 }
 let importAsNew = false, impTimer = null;
@@ -2117,7 +2255,7 @@ $('#imp-ta').addEventListener('input', () => { clearTimeout(impTimer); impTimer 
 $('#imp-ok').addEventListener('click', () => {
   const text = $('#imp-ta').value; if (!text.trim()) return toast('ยังไม่ได้วางข้อความ', true);
   const r = textToSong(text);
-  if (importAsNew) { save(); songId = newSongId(); resetHistory(); song = blankSong(); } else pushHistory('import');
+  if (importAsNew) { save(); editing = false; baseSig = null; songId = newSongId(); resetHistory(); song = blankSong(); } else pushHistory('import');
   song.sections = r.sections;
   if (r.meta.title) song.title = r.meta.title; if (r.meta.artist) song.artist = r.meta.artist;
   Object.assign(song.meta, r.songMeta);
@@ -2202,13 +2340,21 @@ const newSongId = () => 's' + Date.now().toString(36) + Math.random().toString(3
 /* library: IndexedDB, one record per song ('song:<id>'), mirrored in memory */
 let libCache = {}; const libSig = {};
 const loadLib = () => libCache;
-function libPut(id, entry) { const json = JSON.stringify(entry.song, noVC); if (libSig[id] === json && libCache[id]) return; libSig[id] = json; libCache[id] = entry; idb.set('song:' + id, { song: JSON.parse(json), updated: entry.updated }); }
+/** entry: { song: the saved version (what the app shows), updated, draft?: edits not saved yet }. An entry without a
+    draft key keeps the draft it had; draft: null drops it */
+function libPut(id, entry) {
+  const old = libCache[id]; if (!('draft' in entry) && old && old.draft) entry = { ...entry, draft: old.draft };
+  if (!entry.draft) { entry = { ...entry }; delete entry.draft; }
+  const json = JSON.stringify([entry.song, entry.draft || null], noVC); if (libSig[id] === json && libCache[id]) return;
+  libSig[id] = json; libCache[id] = entry;
+  const [sv, dr] = JSON.parse(json); idb.set('song:' + id, dr ? { song: sv, updated: entry.updated, draft: dr } : { song: sv, updated: entry.updated });
+}
 function libDel(id) { delete libCache[id]; delete libSig[id]; idb.del('song:' + id); idb.del('gp:' + id); }
 /** the .gp file imported into this song, kept on this device only (not in backups) */
 const gpStore = () => songId ? { load: () => idb.get('gp:' + songId), save: f => idb.set('gp:' + songId, f) } : null;
 async function libBoot() {
   const rows = await idb.all('song:');
-  rows.forEach(([k, v]) => { if (v && v.song) { const id = k.slice(5); libCache[id] = v; libSig[id] = JSON.stringify(v.song, noVC); } });
+  rows.forEach(([k, v]) => { if (v && v.song) { const id = k.slice(5); libCache[id] = v; libSig[id] = JSON.stringify([v.song, v.draft || null], noVC); } });
   if (rows.length) return;
   // first run: move songs from ChordPro Studio's localStorage (if this browser has them)
   try {
@@ -2219,6 +2365,11 @@ async function libBoot() {
     if (n) setTimeout(() => toast('ย้ายเพลงเดิม ' + n + ' เพลงเข้าคลังแล้ว'), 600);
   } catch (e) {}
 }
+/** a stored colour set, checked (keys, ranges) */
+function withHue(line, h) {
+  if (h && typeof h.t === 'string' && Array.isArray(h.r)) { const r = h.r.filter(x => Array.isArray(x) && HUES.includes(x[2]) && x[0] >= 0 && x[1] > x[0]).map(x => [+x[0], +x[1], x[2]]); if (r.length) line.hue = { t: h.t, r }; }
+  return line;
+}
 /** accepts v7 songs and older line-based songs (v1–v6) */
 function sanitizeSong(s) {
   if (!s) return null;
@@ -2226,7 +2377,7 @@ function sanitizeSong(s) {
   let sections;
   if (Array.isArray(s.sections)) {
     sections = s.sections.map(sc => ({ id: sc.id || uid(), name: String(sc.name || ''), key: sc.key ? normKey(sc.key) : '', indent: sc.indent == null ? null : clamp(+sc.indent, 0, 3), showLabel: sc.showLabel == null ? null : !!sc.showLabel, collapsed: !!sc.collapsed, tabs: sanitizeTabs(sc.tabs),
-      lines: (sc.lines || []).map(l => mkLine(String(l.lyrics || ''), normalizeChords((l.chords || []).filter(t => t && typeof t.text === 'string').map(t => t.chain ? { col: +t.col || 0, text: t.text, chain: true } : { col: Math.max(0, +t.col || 0), text: t.text })))) }));
+      lines: (sc.lines || []).map(l => withHue(mkLine(String(l.lyrics || ''), normalizeChords((l.chords || []).filter(t => t && typeof t.text === 'string').map(t => t.chain ? { col: +t.col || 0, text: t.text, chain: true } : { col: Math.max(0, +t.col || 0), text: t.text }))), l.hue)) }));
     sections.forEach(sc => { if (!sc.lines.length) sc.lines.push(mkLine('')); });
   } else if (Array.isArray(s.lines)) {
     const lines = s.lines.map(l => mkLine(String(l.lyrics || ''), normalizeChords((l.chords || []).map(t => t.chain ? { col: +t.col || 0, text: t.text, chain: true } : { col: +t.col || 0, text: t.text }))));
@@ -2250,6 +2401,7 @@ function sanitizeTabs(t) {
   return t.filter(b => b && Array.isArray(b.bars)).map(b => {
     const o = { id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),
       phrases: phr(b.phrases), bars: bars(b.bars) };
+    if (b.at && typeof b.at === 'object') { const at = {}; for (const [k, v] of Object.entries(b.at)) if (/^\d+$/.test(k) && Number.isInteger(+v) && +v >= -1) at[k] = +v; if (Object.keys(at).length) o.at = at; }
     if (b.harm && Array.isArray(b.harm.bars)) { o.harm = { bars: bars(b.harm.bars), phrases: phr(b.harm.phrases) }; FFTab.syncHarm(o, song && song.meta && song.meta.time); }
     return o;
   }).filter(b => b.bars.length);
@@ -2261,7 +2413,10 @@ function save() {
   try {
     if (!songId) { renderSaveInd(); return; }
     const empty = !song.title && song.sections.every(s => s.lines.every(isEmptyLine) && !(s.tabs || []).length);
-    if (!empty) libPut(songId, { song, updated: Date.now() });
+    if (!empty) {
+      if (editing) { const e = libCache[songId], base = e ? e.song : blankSong(); libPut(songId, { song: base, updated: Date.now(), draft: canon(song) === (baseSig || (baseSig = canon(base))) ? null : song }); }
+      else libPut(songId, { song, updated: Date.now() });
+    }
     localStorage.setItem(STORE_KEY, JSON.stringify({ v: 8, id: songId, cur: { s: cur.s, l: cur.l, row: cur.row, col: cur.col },
       ui: { selLines: ui.selLines, preview: ui.preview, view: ui.view, compact: ui.compact, pfs: ui.pfs } }, noVC));
     renderSaveInd();
@@ -2318,7 +2473,7 @@ document.addEventListener('keydown', e => {
   const m = topModal();
   if (e.key === 'Escape') { if (!$$('.pop').every(p => p.hidden)) { closeAllPops(); return; } if (m) { if (m.id === 'm-ask') return finishAsk(null); closeModal(m.id); return; } }
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (!m && e.target !== ta && mod && (k === 's' || k === 'o')) { e.preventDefault(); k === 's' ? saveToFolder() : openFile(); return; }
+  if (!m && e.target !== ta && mod && (k === 's' || k === 'o')) { e.preventDefault(); k === 's' ? saveSong() : openFile(); return; }
   if (!m && e.altKey && !mod && (e.code === 'Digit1' || e.code === 'Digit2') && !/input|textarea|select/i.test(e.target.tagName)) { e.preventDefault(); e.code === 'Digit1' ? toggleSelLines() : toggleMove(); return; }
   if (m || e.target === ta || /input|textarea|select/i.test(e.target.tagName)) return;
   if (mod && k === 'f') { e.preventDefault(); openFind(); }
@@ -2530,7 +2685,7 @@ async function resolveName(dir, name, where, selfName) {
   if (c === 'cancel') return null;
   return c === 'both' ? uniqueName(dir, name) : name;
 }
-const sidecarData = () => ({ v: 2, app: 'FretFlow', transpose: song.transpose || 0, sections: song.sections.map(s => ({ name: s.name, indent: s.indent, showLabel: s.showLabel, tabs: s.tabs || [] })) });
+const sidecarData = () => ({ v: 2, app: 'FretFlow', transpose: song.transpose || 0, sections: song.sections.map(s => ({ name: s.name, indent: s.indent, showLabel: s.showLabel, tabs: s.tabs || [], ...(s.lines.some(l => l.hue) ? { hue: s.lines.map(l => l.hue || null) } : {}) })) });
 const fileSig = () => hashStr(compileSong(song, 0) + '\u0001' + JSON.stringify(sidecarData()));
 async function writeSidecar(name) { if (!dirSet) return; try { await writeFile(await dirSet.getFileHandle(name + '.json', { create: true }), JSON.stringify(sidecarData(), null, 1)); } catch (e) { console.warn('sidecar', e); } }
 async function readSidecar(name) { if (!dirSet) return null; try { return JSON.parse(await (await (await dirSet.getFileHandle(name + '.json')).getFile()).text()); } catch (e) { return null; } }
@@ -2541,6 +2696,7 @@ function applySidecar(d) {
   (d.sections || []).forEach((x, i) => {
     const s = song.sections[i]; if (!s || sectionBase(s.name).toLowerCase() !== sectionBase(x.name || '').toLowerCase()) return;
     s.indent = x.indent == null ? null : clamp(+x.indent, 0, 3); s.showLabel = x.showLabel == null ? null : !!x.showLabel; s.tabs = sanitizeTabs(x.tabs);
+    if (Array.isArray(x.hue)) s.lines.forEach((l, li) => { const h = x.hue[li]; if (h && h.t === l.lyrics) withHue(l, h); });
   });
 }
 async function inFolder(dir, h) { if (!dir || !h) return false; try { const p = await dir.resolve(h); return !!p && p.length === 1; } catch (e) { return false; } }
@@ -2572,7 +2728,7 @@ async function saveToFolder() {
     linkHandle = h; song.file = h.name;
     if (folderOk && await inFolder(dirCP, h)) await writeSidecar(h.name);
     song.fileHash = fileSig(); await idb.set('link:' + songId, h);
-    save(); toast('บันทึก ' + h.name + ' แล้ว');
+    commit(); toast('บันทึก ' + h.name + ' แล้ว');
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + e.message, true); }
   finally { saving = false; }
 }
@@ -2629,17 +2785,14 @@ async function saveImageToFolder(blob, name) {
 function renderSaveInd() {
   const ind = $('#save-ind'); if (!ind) return;
   const empty = !song.title && song.sections.every(s => s.lines.every(isEmptyLine));
-  if (song.file && (linkHandle || !FS_OK)) {
-    const dirty = song.fileHash !== fileSig();
-    ind.textContent = (dirty ? '● ' : '✓ ') + song.file + (dirty ? ' — ยังไม่บันทึก' : '');
-    ind.classList.toggle('dirty', dirty);
-  } else {
-    ind.textContent = empty ? '' : (FS_OK ? '● ยังไม่ได้บันทึกลงโฟลเดอร์ (⌘S)' : 'สำรองในเบราว์เซอร์แล้ว');
-    ind.classList.toggle('dirty', !empty && FS_OK);
-  }
-  $('#b-save').classList.toggle('on', ind.classList.contains('dirty'));
+  const dirty = editing && hasDraft(songId), fileOld = !dirty && FS_OK && !!song.file && !!linkHandle && song.fileHash !== fileSig();
+  ind.textContent = dirty ? '● ยังไม่ได้บันทึก' + (isTouch ? '' : ` (${K_MOD}S)`) : empty ? '' : fileOld ? '● ' + song.file + ' — ยังไม่ได้เขียนลงไฟล์' : '✓ บันทึกแล้ว' + (song.file ? ' · ' + song.file : '');
+  ind.classList.toggle('dirty', dirty || fileOld);
+  $('#b-save').classList.toggle('on', dirty || fileOld);
+  $('#r-discard').disabled = !dirty;
 }
-$('#b-save').addEventListener('click', saveToFolder);
+$('#b-save').addEventListener('click', saveSong);
+$('#r-discard').addEventListener('click', discardDraft);
 $('#fsa-copy').addEventListener('click', async () => { (await copyText('brave://flags/#file-system-access-api')) ? toast('คัดลอกแล้ว — วางในช่องที่อยู่ของ Brave') : toast('คัดลอกไม่ได้', true); });
 
 
@@ -2649,14 +2802,46 @@ $('#fsa-copy').addEventListener('click', async () => { (await copyText('brave://
 document.documentElement.classList.toggle('touch', isTouch);          // .desk items (PNG, folders, .gp) are computer-only
 window.FFToast = toast;
 let page = 'lib';
+/* ---------- drafts: the edit page works on a draft; the view page, sets and exports use the saved version ---------- */
+function canon(s) { return JSON.stringify(sanitizeSong(JSON.parse(JSON.stringify(s, noVC))), noVC); }
+function hasDraft(id) { return !!(libCache[id] && libCache[id].draft); }
+function enterEdit() {
+  if (editing) return; editing = true;
+  const e = libCache[songId], s2 = e && sanitizeSong(e.draft || e.song); if (s2) song = s2;   // always a copy: the saved version stays untouched
+  baseSig = e ? canon(e.song) : null; renderSaveInd();
+}
+function leaveEdit() {
+  if (!editing) return; save(); editing = false;
+  const e = libCache[songId], s2 = e && sanitizeSong(e.song); if (s2) song = s2;
+}
+/** 💾: the draft becomes the saved version */
+function commit() {
+  if (!songId) return;
+  if (!editing) { save(); return; }
+  clearTimeout(saveTimer);
+  const c = sanitizeSong(JSON.parse(JSON.stringify(song, noVC)));
+  libPut(songId, { song: c, updated: Date.now(), draft: null }); baseSig = canon(c); renderSaveInd();
+}
+async function saveSong() { commit(); if (FS_OK) await saveToFolder(); else toast('บันทึกแล้ว'); }
+function discardDraft() {
+  if (!hasDraft(songId)) return toast('ไม่มีส่วนที่ยังไม่บันทึก');
+  if (!confirm('ทิ้งส่วนที่แก้ไขแต่ยังไม่บันทึก แล้วกลับไปเป็นฉบับที่บันทึกล่าสุด?')) return;
+  const e = libCache[songId], s2 = sanitizeSong(e.song); if (!s2) return;
+  song = s2; libPut(songId, { song: e.song, updated: e.updated, draft: null }); baseSig = canon(e.song);
+  sel = null; resetHistory(); afterChange(false); toast('ทิ้งฉบับร่างแล้ว');
+}
+function goBack() { const from = editFrom; go('view'); if (from === 'list') openDrawer(); }
 function openSong(id) {
   const e = libCache[id], s2 = e && sanitizeSong(e.song); if (!s2) { toast('เปิดเพลงนี้ไม่ได้', true); return false; }
   if (id === songId) return true;
-  save(); song = s2; songId = id; Object.assign(cur, { s: 0, l: 0, row: 'lyric', col: 0 }); sel = null; resetHistory(); restoreLink();
+  save(); editing = false; song = s2; songId = id; Object.assign(cur, { s: 0, l: 0, row: 'lyric', col: 0 }); sel = null; resetHistory(); restoreLink();
   return true;
 }
 function go(p, push = true) {
   if (p !== 'lib' && !songId) p = 'lib';
+  if (p === 'edit' && page !== 'edit') editFrom = page === 'lib' || $('#drawer').classList.contains('open') ? 'list' : 'view';
+  if (page === 'edit' && p !== 'edit') leaveEdit();
+  if (p === 'edit') enterEdit();
   page = p; closeAllPops(); hideTip();
   if (p !== 'lib') closeDrawer();
   ['lib', 'view', 'edit'].forEach(x => { $('#page-' + x).hidden = x !== p; });
@@ -2691,7 +2876,7 @@ function renderLibPage() {
     .sort((a, b) => by === 'recent' ? (b[1].updated || 0) - (a[1].updated || 0) : key(a[1]).localeCompare(key(b[1]), 'th'));
   $('#lp-list').innerHTML = items.length ? items.map(([id, v]) => {
     const sg = v.song, tabs = (sg.sections || []).reduce((n, x) => n + ((x.tabs || []).length), 0), on = libSel && libSel.has(id);
-    return `<div class="lp-row${id === songId ? ' cur' : ''}${on ? ' sel' : ''}" data-lp-open="${id}">${libSel ? `<span class="lp-ck">${on ? I('check_circle', '✓') : I('radio_button_unchecked', '○')}</span>` : ''}<div class="lt"><b>${esc(sg.title || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key && 'Key ' + sg.key, sg.meta && sg.meta.tuning && FFTab.tuningName(sg.meta.tuning) !== 'E Standard' ? FFTab.tuningName(sg.meta.tuning) : ''].filter(Boolean).join(' · '))}</span></div>` +
+    return `<div class="lp-row${id === songId ? ' cur' : ''}${on ? ' sel' : ''}" data-lp-open="${id}">${libSel ? `<span class="lp-ck">${on ? I('check_circle', '✓') : I('radio_button_unchecked', '○')}</span>` : ''}<div class="lt"><b>${v.draft ? '<span class="lp-draft" title="มีส่วนที่แก้ไขแต่ยังไม่บันทึก">●</span> ' : ''}${esc(sg.title || (v.draft && v.draft.title) || 'ไม่มีชื่อเพลง')}</b><span>${esc([sg.artist, sg.key && 'Key ' + sg.key, sg.meta && sg.meta.tuning && FFTab.tuningName(sg.meta.tuning) !== 'E Standard' ? FFTab.tuningName(sg.meta.tuning) : ''].filter(Boolean).join(' · '))}</span></div>` +
       (tabs ? `<span class="lp-tab">TAB</span>` : '') + '</div>';
   }).join('') : `<div class="lp-empty">${q ? 'ไม่พบเพลงที่ค้นหา' : 'ยังไม่มีเพลง — กด ＋ เพื่อเริ่ม หรือนำเข้าเพลงจากเมนู ⋯'}</div>`;
   $('#lp-selbar').classList.toggle('hide', !libSel);
@@ -3127,6 +3312,7 @@ function renderView() {
   const sp = setPlay && setById(setPlay.id), spIds = sp ? setSongs(sp) : [];
   if (sp && spIds[setPlay.i] !== songId) { const k = spIds.indexOf(songId); if (k >= 0) setPlay.i = k; else setPlay = null; }   // opened another song some other way
   const sub = setPlay ? `${sp.name} · ${setPlay.i + 1}/${spIds.length}` : song.artist;
+  $('#page-view [data-act="go-edit"]').classList.toggle('has-draft', hasDraft(songId));
   $('#vw-title').innerHTML = `<b>${esc(song.title || 'ไม่มีชื่อเพลง')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`;
   $('#vw-scroll').classList.toggle('setmode', !!setPlay);
   $('#vw-key').textContent = n ? `${tk || 'คีย์'} (${n > 0 ? '+' : ''}${n})` : (song.key ? 'Key ' + song.key : 'Key');
