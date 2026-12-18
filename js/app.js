@@ -2500,7 +2500,7 @@ function sanitizeTabs(t) {
   return t.filter(b => b && Array.isArray(b.bars)).map(b => {
     const lift = b.lift && typeof b.lift === 'object' ? Object.fromEntries(Object.entries(b.lift).filter(([k, v]) => /^-?\d+$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, v.map(Math.round).filter(x => x >= 0)]).filter(([, v]) => v.length)) : null;
     const o = { ...(lift && Object.keys(lift).length ? { lift } : {}), id: String(b.id || FFTab.id()), collapsed: !!b.collapsed, perLine: clamp(Math.round(+b.perLine || 4), 1, 16), ...(Array.isArray(b.lines) && b.lines.length ? { lines: b.lines.map(n => clamp(Math.round(+n || 1), 1, 64)) } : {}),
-      phrases: phr(b.phrases), bars: bars(b.bars) };
+      phrases: phr(b.phrases), bars: bars(b.bars), ...(b.mrest ? { mrest: true } : {}) };
     if (b.at && typeof b.at === 'object') { const at = {}; for (const [k, v] of Object.entries(b.at)) if (/^\d+$/.test(k) && Number.isInteger(+v) && +v >= -1) at[k] = +v; if (Object.keys(at).length) o.at = at; }
     if (b.harm && Array.isArray(b.harm.bars)) { o.harm = { bars: bars(b.harm.bars), phrases: phr(b.harm.phrases) }; FFTab.syncHarm(o, song && song.meta && song.meta.time); }
     return o;

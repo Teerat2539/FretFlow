@@ -72,7 +72,8 @@
       // kmin: the most this bar can be squeezed (as a share of its natural width) before numbers touch
       return { bar, bi, showTs, pre, per, cols, kmin: Math.max(showTs ? 0.7 : 0.5, ...cols.map(c => c.mw / c.w)), nat: pre + cols.reduce((a, c) => a + c.w, 0) + 6 * s + (bar.re ? 12 * s : 0) };
     });
-    const lines = splitLines(block, bars);
+    let lines = splitLines(block, bars);
+    if (block.mrest && !opts.noMrest) lines = lines.map(ln => mergeRests(ln, voices, s));
     const want = b => b.nat * Math.max(b.bar.w || 1, b.kmin), minOf = b => b.nat * b.kmin;
     /** bar widths on one system: each bar's share (natural width × its own w) scaled to fill W, none below its minOf */
     const fit = (ln, W) => {
@@ -147,10 +148,16 @@
           hits.push({ id: o.bt.id, v, bar: b.bi, k: j, x0, x1, cx, top: y0, bottom: y1, stT: S.stT, G });
         }));
         barPos[b.bi] = { x0: x, x1: xe, li, y: (st[0].ly.alt || 0) - 5 * s, nat: b.nat, e: want(b), min: minOf(b) };
+        for (let j = 1; j < (b.mr || 0); j++) barPos[b.bi + j] = barPos[b.bi];   // the merged bars share one place
+        if (b.mr) {   // multirest: thick bar across the middle of each staff, the bar count above
+          const a = x + b.pre * k + 6 * s, z = xe - (b.bar.re ? 16 : 8) * s;
+          st.forEach(S => { const m = S.stT + 2.5 * G; P.push({ t: 'R', x: a, y: m - G * 0.42, w: z - a, h: G * 0.84, c: 'fg' }, { t: 'L', x1: a, y1: m - 1.3 * G, x2: a, y2: m + 1.3 * G, c: 'fg', w: 1.3 }, { t: 'L', x1: z, y1: m - 1.3 * G, x2: z, y2: m + 1.3 * G, c: 'fg', w: 1.3 }); });
+          P.push({ t: 'T', x: (a + z) / 2, y: st[0].stT - 4 * s, s: String(b.mr), size: 2 * G, c: 'fg', a: 'm', f: 'serif', w: 700 });
+        }
         x = xe;
       });
       st.forEach(S => P.push({ t: 'L', x1: x, y1: S.stT, x2: x, y2: S.stB, c: 'fg', w: 1.3 }));
-      systems.push({ top, stT: st[0].stT, stB: st[st.length - 1].stB, x1: x, n: ln.length, first: ln[0].bi });
+      systems.push({ top, stT: st[0].stT, stB: st[st.length - 1].stB, x1: x, n: ln.reduce((a, b) => a + (b.mr || 1), 0), first: ln[0].bi });
       maxX = Math.max(maxX, x);
     });
 
@@ -311,6 +318,22 @@
   }
 
   /** bar counts per system: block.lines first, then block.perLine (default 4) per system; works on any array */
+  /** Multirest: 2+ bars in a row with no notes in any line become one entry { mr: count }. Repeat / ending / double bar line
+      break a run; a section label, tempo, time signature or repeat open may start one, a repeat close may end one. */
+  function mergeRests(ln, voices, s) {
+    const empty = b => voices.every(v => { const vb = v.bars[b.bi]; return !vb || vb.beats.every(bt => !bt.notes.length && !bt.text && !bt.chord); });
+    const head = bar => !bar.alt && !bar.re && !bar.dbl, tail = bar => !bar.alt && !bar.rs && !bar.mark && !bar.tempo && !bar.ts && !bar.pickup;
+    const out = [];
+    for (let i = 0; i < ln.length;) {
+      let j = i;
+      if (empty(ln[i]) && head(ln[i].bar)) while (j + 1 < ln.length && empty(ln[j + 1]) && tail(ln[j + 1].bar)) { j++; if (!head(ln[j].bar)) break; }
+      if (j === i) { out.push(ln[i++]); continue; }
+      const b = ln[i], last = ln[j].bar;
+      out.push({ ...b, mr: j - i + 1, bar: { ...b.bar, re: last.re, dbl: last.dbl }, per: voices.map(() => []), cols: [], kmin: 0.6, nat: b.pre + 90 * s + (last.re ? 12 * s : 0) });
+      i = j + 1;
+    }
+    return out;
+  }
   function splitLines(block, bars) {
     const per = Math.max(1, Math.min(16, block.perLine || 4)), out = []; let i = 0;
     for (const c of (Array.isArray(block.lines) ? block.lines : [])) { if (i >= bars.length) break; const n = Math.max(1, c | 0); out.push(bars.slice(i, i + n)); i += n; }

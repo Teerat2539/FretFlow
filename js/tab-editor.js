@@ -30,7 +30,7 @@
     <span>⌃+ ⌘−</span>เพิ่มบีท / ลบบีท <span>⌘+ ⌃− ⌘⌫</span>เพิ่มห้อง / ลบห้อง
     <span>+ −</span>โน้ตสั้นลง / ยาวขึ้น <span>. / R</span>ประจุด · 3 พยางค์ · ตัวหยุด
     <span>H S B V</span>H/P · slide · bend · vibrato <span>O Y T L</span>ghost · ฮาร์โมนิก · tap · tie
-    <span>P I</span>P.M. · let ring <span>[ ]</span>Repeat Open / Close
+    <span>P I</span>P.M. · let ring <span>[ ]</span>Repeat Open / Close <span>\\</span>ขึ้นห้องใหม่หลังบีทนี้ <span>⌘R</span>Multirest (รวมห้องหยุดที่ติดกัน)
     <span>G E Q W</span>grace note · trill · ดีดรัว · whammy <span>A ⇧A K F</span>accent · heavy accent · staccato · fermata
     <span>D U</span>ดีดลง / ดีดขึ้น <span>⇧S ⇧V ⇧Y</span>legato slide · vibrato กว้าง · A.H.
     <span>⌘Z ⌘⇧Z</span>ย้อน / ทำซ้ำ <span>Enter</span>เล่น / หยุด <span>Space</span>บีทถัดไป (ห้องยังไม่ครบ = เติมตัวหยุด)
@@ -82,6 +82,8 @@
     chord: sv('<path d="M5 4h14M5 4v16M9.7 4v16M14.3 4v16M19 4v16M5 9.3h14M5 14.6h14M5 20h14" stroke-width="1.2"/><circle cx="9.7" cy="11.9" r="1.9" ' + FL + '/><circle cx="14.3" cy="17.3" r="1.9" ' + FL + '/>'),
     ins: sv('<path d="M2 12h6M5 9v6"/>' + head(14, 18) + '<path d="M16.6 17.5V5"/>'),
     addbar: sv('<path d="M2 12h6M5 9v6"/><path d="M11 6h10M11 10h10M11 14h10M11 18h10M11 6v12M21 6v12" stroke-width="1.2"/>'),
+    mrest: sv('<path d="M4 8v8M20 8v8" stroke-width="1.3"/><rect x="4" y="10.5" width="16" height="3" fill="currentColor" stroke="none"/>'),
+    addbarB: sv('<path d="M16 12h6M19 9v6"/><path d="M3 6h10M3 10h10M3 14h10M3 18h10M3 6v12M13 6v12" stroke-width="1.2"/>'),
     split: sv('<path d="M12 4v16"/><path d="M9 12H3m2.5-2.5L3 12l2.5 2.5M15 12h6m-2.5-2.5L21 12l-2.5 2.5"/>'),
     merge: sv('<path d="M12 4v16" stroke-dasharray="2 2.5"/><path d="M3 12h6m-2.5-2.5L9 12l-2.5 2.5M21 12h-6m2.5-2.5L15 12l2.5 2.5"/>'),
     strUp: sv('<path d="M3 4h18M3 20h18" stroke-width="1.3"/><path d="M12 17V8m-3.5 3.5L12 8l3.5 3.5"/>'),
@@ -134,11 +136,11 @@
       b('data-te="rs"', IC.rs, 'Repeat Open', '[') + b('data-te="re"', IC.re, 'Repeat Close', ']', 'ใส่จำนวนรอบที่เล่น') +
       b('data-te="alt"', IC.alt, 'ตอนจบ (Alternate ending)', '', 'ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)') + b('data-te="tempo"', IC.tempo, 'Tempo (BPM)', '', 'ตั้งที่ห้องนี้') +
       b('data-te="ts"', '<span class="tx two" id="te-tslab">4<br>4</span>', 'อัตราจังหวะของห้องนี้'),
-      b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง') + b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้') +
+      b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง') + b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้') + b('data-te="mrest"', IC.mrest, 'Multirest', '⌘R', 'ห้องหยุดที่ติดกันรวมเป็นก้อนเดียว ในหน้าแสดง พรีวิว PNG และหน้าแก้ไขเพลง (หน้านี้ยังแยกห้องให้แก้ได้)') +
       b('data-te="mark"', IC.mark, 'ป้ายท่อน (Section)', '', 'ที่ต้นห้องนี้') + b('data-te="text"', IC.text, 'ข้อความบนแทป') + b('data-te="chord"', IC.chord, 'คอร์ด / ไดอะแกรมคอร์ด', '', 'ชื่อคอร์ด และตำแหน่งนิ้ว (ไม่บังคับ)')]),
     grp('beat', IC.ins, 'บีท / ห้อง', [
-      b('data-te="ins"', IC.ins, 'เพิ่มบีทหลังเคอร์เซอร์', '⌃+') + b('data-te="addbar"', IC.addbar, 'เพิ่มห้องว่างหลังห้องนี้', '⌘+') +
-      b('data-te="split"', IC.split, 'ขึ้นห้องใหม่หลังบีทนี้') + b('data-te="merge"', IC.merge, 'รวมกับห้องถัดไป'),
+      b('data-te="ins"', IC.ins, 'เพิ่มบีทหลังเคอร์เซอร์', '⌃+') + b('data-te="addbarB"', IC.addbarB, 'เพิ่มห้องว่างก่อนห้องนี้') + b('data-te="addbar"', IC.addbar, 'เพิ่มห้องว่างหลังห้องนี้', '⌘+') +
+      b('data-te="split"', IC.split, 'ขึ้นห้องใหม่หลังบีทนี้', '\\') + b('data-te="merge"', IC.merge, 'รวมกับห้องถัดไป'),
       b('data-te="delnote"', IC.delnote, 'ลบโน้ต', '⌫', 'คลุมไว้ = ลบโน้ตทั้งหมดในบีทที่คลุม') + b('data-te="delbeat"', IC.delbeat, 'ลบบีท (หรือบีทที่คลุมไว้)', '⌘−') +
       b('data-te="delbar"', IC.delbar, 'ลบห้องนี้ (หรือห้องที่คลุมไว้)', '⌃−')]),
     grp('pitch', IC.semUp, 'ย้ายเสียง', [
@@ -274,7 +276,7 @@
   function render() {
     const host = $('#te-svg'), w = Math.max(320, $('#te-body').clientWidth - 28);
     const f = flat(), cb = f[st.cur.i], r = selRange();
-    const L = V.layout(st.block, { width: w - LINE_W, scale: 1.25, time: st.opts.time, phrases: true, check: true, voice: st.v, cursor: { beat: cb.beat.id, s: st.cur.s }, sel: r ? [f[r[0]].beat.id, f[r[1]].beat.id] : null });
+    const L = V.layout(st.block, { noMrest: true, width: w - LINE_W, scale: 1.25, time: st.opts.time, phrases: true, check: true, voice: st.v, cursor: { beat: cb.beat.id, s: st.cur.s }, sel: r ? [f[r[0]].beat.id, f[r[1]].beat.id] : null });
     st.L = L;
     const last = L.systems.length - 1;
     host.innerHTML = `<div class="tabsheet" style="width:${L.width + LINE_W}px">${V.toSVG(L)}` + L.systems.map((sy, li) => `<span class="tabline" style="left:${Math.round(sy.x1 + 6)}px;top:${Math.round((sy.stT + sy.stB) / 2)}px"><button data-teline="${li}:1" data-tip="เพิ่มห้องในบรรทัดนี้"${li === last ? ' disabled' : ''}>+</button><button data-teline="${li}:-1" data-tip="ลดห้องในบรรทัดนี้"${sy.n <= 1 ? ' disabled' : ''}>−</button></span>`).join('') + '</div>';
@@ -298,7 +300,15 @@
     const sig = T.barSigs(st.block, st.opts.time)[cb.bar]; $('#te-tslab').innerHTML = sig.join('<br>');
     const bar = meta(cb.bar);
     on('[data-te="rs"]', bar.rs); on('[data-te="re"]', bar.re); on('[data-te="alt"]', bar.alt && bar.alt.length);
-    on('[data-te="tempo"]', bar.tempo); on('[data-te="dbl"]', bar.dbl); on('[data-te="mark"]', bar.mark);
+    on('[data-te="tempo"]', bar.tempo); on('[data-te="dbl"]', bar.dbl); on('[data-te="mark"]', bar.mark); on('[data-te="mrest"]', st.block.mrest);
+    // rail: a group lights up when the cursor's beat uses one of its tools (any note of the beat, not only the cursor's)
+    const anyN = f => b.notes.some(f), extra = { bend: n => n.bend || n.grace || n.trill != null, acc: n => n.dead, hue: n => n.hue };
+    document.querySelectorAll('#te-pal .te-grp').forEach(g => {
+      const id = g.querySelector('.te-rb').dataset.grp, fl = g.querySelector('.te-fly');
+      const lit = !!fl.querySelector('.bb.on:not([data-dur]):not([data-te="pickup"]):not([data-te="mrest"])') || (extra[id] && anyN(extra[id])) ||
+        [...fl.querySelectorAll('[data-nt]')].some(x => { const [k, v] = tv(x.dataset.nt); return anyN(m => m[k] === v); });
+      g.querySelector('.te-rb').classList.toggle('on', !!lit);
+    });
     $('[data-te="paste"]').disabled = !clip;
     $('[data-te="undo"]').disabled = !st.undo.length; $('[data-te="redo"]').disabled = !st.redo.length;
     renderSub(n, b);
@@ -408,6 +418,7 @@
       change(() => { if (v.trim()) bar.tempo = n; else delete bar.tempo; });
     },
     pickup: () => change(() => { const b0 = st.block.bars[0]; if (b0.pickup) delete b0.pickup; else b0.pickup = true; }),
+    mrest: () => change(() => { if (st.block.mrest) delete st.block.mrest; else st.block.mrest = true; }),
     dbl: () => change(() => { const bar = meta(locate(st.cur.i).bi); if (bar.dbl) delete bar.dbl; else bar.dbl = true; }),
     mark: () => {
       const { bi } = locate(st.cur.i), bar = meta(bi), v = prompt('ป้ายท่อนที่ห้อง ' + (bi + 1) + ' (เช่น Intro, Solo · เว้นว่าง = เอาออก)', bar.mark || ''); if (v == null) return;
@@ -776,6 +787,7 @@
       else if (kl === 'c') ACT.copy(); else if (kl === 'x') ACT.cut(); else if (kl === 'v') ACT.paste();
       else if (kl === 'a') ACT.selall(); else if (kl === 'd') ACT.dup();
       else if (kl === 'g') e.shiftKey ? ACT.unphrase() : ACT.phrase();
+      else if (kl === 'r' && !e.shiftKey) ACT.mrest();   // instead of reloading the page
       // Guitar Pro: ⌃+ insert beat, ⌘− delete beats, ⌘+ insert bar, ⌃− delete bar
       else if (plus) e.ctrlKey && !e.metaKey ? ACT.ins() : ACT.addbar();
       else if (minus) e.ctrlKey && !e.metaKey ? ACT.delbar() : ACT.delbeat();
@@ -812,7 +824,7 @@
     else if (kl === 'h') tech('hp'); else if (kl === 's') tech('sl'); else if (kl === 'v') tech('vib'); else if (kl === 'o') tech('ghost');
     else if (kl === 'y') tech('harm'); else if (kl === 't') tech('tap'); else if (kl === 'l') tech('tie');
     else if (kl === 'p') tech('pm'); else if (kl === 'i') tech('ring'); else if (kl === 'b') { openFly('bend'); ACT.bend(); }
-    else if (k === '[' || k === '{') ACT.rs(); else if (k === ']') ACT.re();
+    else if (k === '[' || k === '{') ACT.rs(); else if (k === ']') ACT.re(); else if (k === '\\') ACT.split();
     else if (k === 'Home') jumpBar(0); else if (k === 'End') { st.cur.i = flat().findIndex(x => x.bar === vc().bars.length - 1); st.anchor = null; render(); }
     else if (k === 'Escape') { if (fly) closePal(); else if (st.anchor != null) { st.anchor = null; render(); } else close(false); }
     else if (k === 'Enter') ACT.play();
