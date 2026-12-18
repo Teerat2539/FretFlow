@@ -7,6 +7,7 @@
   let st = null;            // { block, cur:{i, s}, anchor, selMode, undo:[], redo:[], opts, digit:{t, i, s} }
   let clip = null;          // { bars:[bar] } or { beats:[beat] } — kept while the page is open, so it works across blocks
 
+  const HUE_NAME = { '': 'สีปกติ', r: 'สีแดง', b: 'สีน้ำเงิน', g: 'สีเขียว', o: 'สีส้ม', p: 'สีม่วง' };
   const DURS = [1, 2, 4, 8, 16, 32, 64], LINE_W = 34;   // room for the + / − pair at the end of each line
   const DUR_NAME = { 1: 'ตัวกลม', 2: 'ตัวขาว', 4: 'ตัวดำ', 8: 'เขบ็ต 1 ชั้น', 16: 'เขบ็ต 2 ชั้น', 32: 'เขบ็ต 3 ชั้น', 64: 'เขบ็ต 4 ชั้น' };
   function noteIcon(d) {
@@ -136,7 +137,7 @@
       b('data-te="rs"', IC.rs, 'Repeat Open', '[') + b('data-te="re"', IC.re, 'Repeat Close', ']', 'ใส่จำนวนรอบที่เล่น') +
       b('data-te="alt"', IC.alt, 'ตอนจบ (Alternate ending)', '', 'ตอนจบที่ 1. 2. … ของห้องนี้ (หรือห้องที่คลุมไว้)') + b('data-te="tempo"', IC.tempo, 'Tempo (BPM)', '', 'ตั้งที่ห้องนี้') +
       b('data-te="ts"', '<span class="tx two" id="te-tslab">4<br>4</span>', 'อัตราจังหวะของห้องนี้'),
-      b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง') + b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้') + b('data-te="mrest"', IC.mrest, 'Multirest', '⌘R', 'ห้องหยุดที่ติดกันรวมเป็นก้อนเดียว ในหน้าแสดง พรีวิว PNG และหน้าแก้ไขเพลง (หน้านี้ยังแยกห้องให้แก้ได้)') +
+      b('data-te="pickup"', IC.pickup, 'ห้องเกริ่น (Pickup bar)', '', 'ห้องแรกสั้นกว่าปกติได้ ไม่ขึ้นแดง') + b('data-te="dbl"', IC.dbl, 'เส้นกั้นห้องคู่', '', 'ท้ายห้องนี้') + b('data-te="mrest"', IC.mrest, 'Multirest', '⌘R', 'ห้องหยุดที่ติดกันรวมเป็นก้อนเดียว · เคอร์เซอร์เข้าไปในก้อน = แยกเป็นห้องให้แก้ชั่วคราว') +
       b('data-te="mark"', IC.mark, 'ป้ายท่อน (Section)', '', 'ที่ต้นห้องนี้') + b('data-te="text"', IC.text, 'ข้อความบนแทป') + b('data-te="chord"', IC.chord, 'คอร์ด / ไดอะแกรมคอร์ด', '', 'ชื่อคอร์ด และตำแหน่งนิ้ว (ไม่บังคับ)')]),
     grp('beat', IC.ins, 'บีท / ห้อง', [
       b('data-te="ins"', IC.ins, 'เพิ่มบีทหลังเคอร์เซอร์', '⌃+') + b('data-te="addbarB"', IC.addbarB, 'เพิ่มห้องว่างก่อนห้องนี้') + b('data-te="addbar"', IC.addbar, 'เพิ่มห้องว่างหลังห้องนี้', '⌘+') +
@@ -154,7 +155,7 @@
       b('data-te="cut"', IC.cut, 'ตัด', '⌘X') + b('data-te="copy"', IC.copy, 'คัดลอก', '⌘C') + b('data-te="paste"', IC.paste, 'วางแทรกหลังเคอร์เซอร์', '⌘V') +
       b('data-te="phrase"', IC.phrase, 'กำหนดช่วงที่คลุมเป็น 1 วลี', '⌘G', 'คลุมเพิ่มแล้วกดอีกครั้ง = รวมเข้าวลีเดิม · ใช้คำนวณย้ายสายตอน Transpose') +
       b('data-te="unphrase"', IC.unphrase, 'ยกเลิกวลี', '⌘⇧G', 'วลีที่เคอร์เซอร์อยู่ หรือทุกวลีในช่วงที่คลุม')]),
-    grp('hue', '<span class="hue-dot"></span>', 'สีตัวเลข', [['', 'r', 'b', 'g', 'o', 'p'].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-tehue="${k}" data-tip="${k ? 'สีตัวเลข' : 'สีปกติ'}|โน้ตที่คลุม หรือโน้ตที่เคอร์เซอร์"><span></span></button>`).join('')]),
+    grp('hue', '<span class="hue-dot"></span>', 'สีตัวเลข', [['', 'r', 'b', 'g', 'o', 'p'].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-tehue="${k}" data-tip="${HUE_NAME[k]}|โน้ตที่คลุม หรือโน้ตที่เคอร์เซอร์"><span></span></button>`).join('')]),
     `<span class="te-rsep"></span><button class="te-rb" data-te="selmode" data-tip="คลุมช่วง|ติดอยู่ = มีช่วงที่คลุมไว้ · แตะเพื่อยกเลิกการคลุม|⇧← →">${IC.selmode}</button>`
   ].join('') + '<div class="te-row te-sub hide" id="te-sub"></div>';
 
@@ -276,7 +277,7 @@
   function render() {
     const host = $('#te-svg'), w = Math.max(320, $('#te-body').clientWidth - 28);
     const f = flat(), cb = f[st.cur.i], r = selRange();
-    const L = V.layout(st.block, { noMrest: true, width: w - LINE_W, scale: 1.25, time: st.opts.time, phrases: true, check: true, voice: st.v, cursor: { beat: cb.beat.id, s: st.cur.s }, sel: r ? [f[r[0]].beat.id, f[r[1]].beat.id] : null });
+    const L = V.layout(st.block, { mrOpen: cb.bar, width: w - LINE_W, scale: 1.25, time: st.opts.time, phrases: true, check: true, voice: st.v, cursor: { beat: cb.beat.id, s: st.cur.s }, sel: r ? [f[r[0]].beat.id, f[r[1]].beat.id] : null });
     st.L = L;
     const last = L.systems.length - 1;
     host.innerHTML = `<div class="tabsheet" style="width:${L.width + LINE_W}px">${V.toSVG(L)}` + L.systems.map((sy, li) => `<span class="tabline" style="left:${Math.round(sy.x1 + 6)}px;top:${Math.round((sy.stT + sy.stB) / 2)}px"><button data-teline="${li}:1" data-tip="เพิ่มห้องในบรรทัดนี้"${li === last ? ' disabled' : ''}>+</button><button data-teline="${li}:-1" data-tip="ลดห้องในบรรทัดนี้"${sy.n <= 1 ? ' disabled' : ''}>−</button></span>`).join('') + '</div>';

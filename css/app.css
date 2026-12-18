@@ -554,6 +554,7 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .hue-sw{width:34px;min-width:34px;padding:0}
 .hue-sw span{display:block;width:18px;height:18px;margin:auto;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px var(--line2)}
 .hue-sw:not([class*=" h-"]) span{background:var(--text)}
+.hue-sw.h-r span{background:var(--hue-r)}.hue-sw.h-b span{background:var(--hue-b)}.hue-sw.h-g span{background:var(--hue-g)}.hue-sw.h-o span{background:var(--hue-o)}.hue-sw.h-p span{background:var(--hue-p)}
 html[data-theme=dark]{--hue-r:#FF6B6B;--hue-b:#64B5F6;--hue-g:#81C784;--hue-o:#FFB74D;--hue-p:#CE93D8}
 @media (prefers-color-scheme:dark){html[data-theme=system]{--hue-r:#FF6B6B;--hue-b:#64B5F6;--hue-g:#81C784;--hue-o:#FFB74D;--hue-p:#CE93D8}}
 /* tab editor: left tool rail with fly-outs */

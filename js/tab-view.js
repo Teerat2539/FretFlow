@@ -73,7 +73,7 @@
       return { bar, bi, showTs, pre, per, cols, kmin: Math.max(showTs ? 0.7 : 0.5, ...cols.map(c => c.mw / c.w)), nat: pre + cols.reduce((a, c) => a + c.w, 0) + 6 * s + (bar.re ? 12 * s : 0) };
     });
     let lines = splitLines(block, bars);
-    if (block.mrest && !opts.noMrest) lines = lines.map(ln => mergeRests(ln, voices, s));
+    if (block.mrest && !opts.noMrest) lines = lines.map(ln => mergeRests(ln, voices, s, opts.mrOpen));
     const want = b => b.nat * Math.max(b.bar.w || 1, b.kmin), minOf = b => b.nat * b.kmin;
     /** bar widths on one system: each bar's share (natural width × its own w) scaled to fill W, none below its minOf */
     const fit = (ln, W) => {
@@ -179,7 +179,7 @@
     const aflat = T.flatBeats(voices[act] || voices[0]), aIdx = new Map(aflat.map((x, i) => [x.beat.id, i]));
     if (opts.sel) {
       let a = aIdx.get(opts.sel[0]), b = aIdx.get(opts.sel[1]);
-      if (a != null && b != null) { if (a > b) [a, b] = [b, a]; for (let i = a; i <= b; i++) { const p = beatPos.get(aflat[i].beat.id); P.unshift({ t: 'R', x: p.x0, y: p.stT - 4 * s, w: p.x1 - p.x0, h: 5 * G + 8 * s, c: 'acc', o: 0.16 }); } }
+      if (a != null && b != null) { if (a > b) [a, b] = [b, a]; for (let i = a; i <= b; i++) { const p = beatPos.get(aflat[i].beat.id); if (p) P.unshift({ t: 'R', x: p.x0, y: p.stT - 4 * s, w: p.x1 - p.x0, h: 5 * G + 8 * s, c: 'acc', o: 0.16 }); } }
     }
     if (opts.cursor && beatPos.has(opts.cursor.beat)) {
       const p = beatPos.get(opts.cursor.beat), y = p.stT + (opts.cursor.s - 1) * G;
@@ -320,14 +320,14 @@
   /** bar counts per system: block.lines first, then block.perLine (default 4) per system; works on any array */
   /** Multirest: 2+ bars in a row with no notes in any line become one entry { mr: count }. Repeat / ending / double bar line
       break a run; a section label, tempo, time signature or repeat open may start one, a repeat close may end one. */
-  function mergeRests(ln, voices, s) {
+  function mergeRests(ln, voices, s, open) {   // open: a bar whose run stays as single bars (the tab editor's cursor)
     const empty = b => voices.every(v => { const vb = v.bars[b.bi]; return !vb || vb.beats.every(bt => !bt.notes.length && !bt.text && !bt.chord); });
     const head = bar => !bar.alt && !bar.re && !bar.dbl, tail = bar => !bar.alt && !bar.rs && !bar.mark && !bar.tempo && !bar.ts && !bar.pickup;
     const out = [];
     for (let i = 0; i < ln.length;) {
       let j = i;
       if (empty(ln[i]) && head(ln[i].bar)) while (j + 1 < ln.length && empty(ln[j + 1]) && tail(ln[j + 1].bar)) { j++; if (!head(ln[j].bar)) break; }
-      if (j === i) { out.push(ln[i++]); continue; }
+      if (j === i || (open >= ln[i].bi && open <= ln[j].bi)) { out.push(...ln.slice(i, j + 1)); i = j + 1; continue; }
       const b = ln[i], last = ln[j].bar;
       out.push({ ...b, mr: j - i + 1, bar: { ...b.bar, re: last.re, dbl: last.dbl }, per: voices.map(() => []), cols: [], kmin: 0.6, nat: b.pre + 90 * s + (last.re ? 12 * s : 0) });
       i = j + 1;
