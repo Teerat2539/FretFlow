@@ -2828,7 +2828,7 @@ async function saveToFolder() {
     linkHandle = h; song.file = h.name;
     if (folderOk && await inFolder(dirCP, h)) await writeSidecar(h.name);
     song.fileHash = fileSig(); await idb.set('link:' + songId, h);
-    commit(); toast('บันทึก ' + h.name + ' แล้ว');
+    commit(); toast('บันทึก ' + h.name + ' แล้ว'); return true;
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + e.message, true); }
   finally { saving = false; }
 }
@@ -2891,7 +2891,7 @@ function renderSaveInd() {
   $('#b-save').classList.toggle('on', dirty || fileOld);
   $('#r-discard').disabled = !dirty;
 }
-$('#b-save').addEventListener('click', saveSong);
+$('#b-save').addEventListener('click', async () => { if (await saveSong() && page === 'edit') goBack(); });   // ⌘S stays on the edit page
 $('#r-discard').addEventListener('click', discardDraft);
 $('#fsa-copy').addEventListener('click', async () => { (await copyText('brave://flags/#file-system-access-api')) ? toast('คัดลอกแล้ว — วางในช่องที่อยู่ของ Brave') : toast('คัดลอกไม่ได้', true); });
 
@@ -2922,7 +2922,7 @@ function commit() {
   const c = sanitizeSong(JSON.parse(JSON.stringify(song, noVC)));
   libPut(songId, { song: c, updated: Date.now(), draft: null }); baseSig = canon(c); renderSaveInd();
 }
-async function saveSong() { commit(); if (FS_OK) await saveToFolder(); else toast('บันทึกแล้ว'); }
+async function saveSong() { commit(); if (FS_OK) return saveToFolder(); toast('บันทึกแล้ว'); return true; }
 function discardDraft() {
   if (!hasDraft(songId)) return toast('ไม่มีส่วนที่ยังไม่บันทึก');
   if (!confirm('ทิ้งส่วนที่แก้ไขแต่ยังไม่บันทึก แล้วกลับไปเป็นฉบับที่บันทึกล่าสุด?')) return;
@@ -2931,16 +2931,18 @@ function discardDraft() {
   sel = null; resetHistory(); afterChange(false); toast('ทิ้งฉบับร่างแล้ว');
 }
 function goBack() { const from = editFrom; go('view'); if (from === 'list') openDrawer(); }
+let vwTop = false;   // scroll the view to the top at its next render (a hidden box ignores scrollTop)
 function openSong(id) {
   const e = libCache[id], s2 = e && sanitizeSong(e.song); if (!s2) { toast('เปิดเพลงนี้ไม่ได้', true); return false; }
   if (id === songId) return true;
+  vwTop = true;   // a new song starts at the top
   save(); editing = false; song = s2; songId = id; Object.assign(cur, { s: 0, l: 0, row: 'lyric', col: 0 }); sel = null; resetHistory(); restoreLink();
   return true;
 }
 function go(p, push = true) {
   if (p !== 'lib' && !songId) p = 'lib';
   if (p === 'edit' && page !== 'edit') editFrom = page === 'lib' || $('#drawer').classList.contains('open') ? 'list' : 'view';
-  if (page === 'edit' && p !== 'edit') leaveEdit();
+  if (page === 'edit' && p !== 'edit') { leaveEdit(); vwTop = true; }
   if (p === 'edit') enterEdit();
   page = p; closeAllPops(); hideTip();
   if (p !== 'lib') closeDrawer();
@@ -2981,9 +2983,12 @@ function renderLibPage() {
   }).join('') : `<div class="lp-empty">${q ? 'ไม่พบเพลงที่ค้นหา' : 'ยังไม่มีเพลง — กด ＋ เพื่อเริ่ม หรือนำเข้าเพลงจากเมนู ⋯'}</div>`;
   $('#lp-selbar').classList.toggle('hide', !libSel);
   if (libSel) $('#lp-selcount').textContent = `เลือก ${libSel.size} เพลง`;
+  $('#lp-list').scrollTop = lpTop;
 }
-$('#lp-q').addEventListener('input', renderLibPage);
-$('#lp-sort').addEventListener('change', renderLibPage);
+let lpTop = 0;   // the song list keeps its scroll until a new search or sort
+$('#lp-list').addEventListener('scroll', e => { if (e.target.offsetParent) lpTop = e.target.scrollTop; });
+$('#lp-q').addEventListener('input', () => { lpTop = 0; renderLibPage(); });
+$('#lp-sort').addEventListener('change', () => { lpTop = 0; renderLibPage(); });
 function startSelect(id) { libSel = new Set(id ? [id] : []); renderLibPage(); }
 function dupSong(id) { const v = libCache[id]; if (!v) return; const c = JSON.parse(JSON.stringify(v.song)); c.title = (c.title || '') + ' (สำเนา)'; c.file = ''; libPut(newSongId(), { song: c, updated: Date.now() }); renderLibPage(); toast('ทำสำเนาแล้ว'); }
 function deleteSongs(ids) {
@@ -3430,7 +3435,7 @@ function renderView() {
   $('#vw').innerHTML = buildPreview(n, A4_W - 52, A4_W - 8);
   const z = Math.max(0.3, box.clientWidth / A4_W).toFixed(4);
   $('#vw').style.zoom = z; $('#vw').style.setProperty('--z', z);   // the end space is cut by z so it stays the same on screen
-  box.scrollTop = st;
+  box.scrollTop = vwTop && page === 'view' ? 0 : st; if (page === 'view') vwTop = false;
 }
 window.FFView = { refresh: renderView };
 
