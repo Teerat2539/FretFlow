@@ -60,10 +60,13 @@
     <div class="rsep"></div>
     <button class="rb" id="r-undo" data-keep data-tip="ย้อนกลับ|ยกเลิกการแก้ไขล่าสุด|⌘Z"><span class="ms" data-fb="↶">undo</span></button>
     <button class="rb" id="r-redo" data-keep data-tip="ทำซ้ำ|นำการแก้ไขที่ย้อนไปกลับมา|⌘⇧Z"><span class="ms" data-fb="↷">redo</span></button>
+    <div class="rsep"></div>
+    <div class="rtools" id="r-tools"></div>
     <div class="rgap"></div>
     <button class="rb warn" id="r-discard" data-keep data-tip="ทิ้งฉบับร่าง|กลับไปเป็นฉบับที่บันทึกล่าสุด" disabled><span class="ms" data-fb="⌫">delete_sweep</span></button>
   </aside>
 
+  <div class="pop rfly" id="p-rfly" hidden></div>
   <main class="edwrap" id="edwrap">
     <div class="edscroll" id="edscroll"><div class="edinner" id="edinner"><div id="lines"></div><textarea id="ta" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Editor input" rows="1"></textarea></div></div>
     <div class="bottombar" id="bbar"><div class="status" id="status"></div><div id="bb"></div></div>

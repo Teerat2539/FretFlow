@@ -1578,7 +1578,7 @@ document.addEventListener('pointerdown', e => { if (!linesEl.contains(e.target))
 document.addEventListener('keydown', () => { lastDown = null; }, true);
 linesEl.addEventListener('pointerdown', e => {
   lastPtr = e.pointerType;
-  if (ui.move && e.button === 0 && e.target.closest('.tslice') && !e.target.closest('button')) { e.preventDefault(); startTabDrag(e, e.target.closest('.tslice')); return; }
+  if (ui.move && e.button === 0 && e.target.closest('.tslice') && !e.target.closest('button')) { e.preventDefault(); const sl = e.target.closest('.tslice'), hb = barEdgeAt(sl, e); if (hb) startBarDrag(e, hb); else startTabDrag(e, sl); return; }
   if (e.target.closest('.sh') || e.target.closest('.sgap') || e.target.closest('.etab')) return;
   if (e.pointerType === 'mouse' && e.button === 0) {
     const now = Date.now(), near = lastDown && now - lastDown.t < 450 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 6;
@@ -1612,6 +1612,8 @@ window.addEventListener('pointermove', e => {
   if (cdrag) return dragChordTo(e);
   if (sdrag) return sectionDragMove(e);
   if (tdrag) return tabDragMove(e);
+  if (bdrag) return barDragMove(e);
+  if (ui.move && !e.buttons && e.target.closest) { const sl = e.target.closest('.tslice'); if (sl) sl.style.cursor = barEdgeAt(sl, e) ? 'col-resize' : ''; }
   if (!drag || !(e.buttons & 1)) return;
   const h = pairAtPoint(e.clientX, e.clientY); if (!h) return;
   if (drag.kind === 'pairs') { if (!sel || pcmp(sel.b, h)) { sel = { type: 'pairs', a: sel ? sel.a : h, b: { s: h.s, l: h.l } }; cur.s = h.s; cur.l = h.l; renderEditor(false); renderStatus(); renderBar(); } return; }
@@ -1626,8 +1628,41 @@ window.addEventListener('pointermove', e => {
   if (selEmpty()) sel = null;
   renderEditor(false); renderStatus(); renderBar();
 });
-window.addEventListener('pointerup', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(); if (tdrag) tabDragEnd(); drag = null; });
-window.addEventListener('pointercancel', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(true); if (tdrag) tabDragEnd(true); drag = null; });
+window.addEventListener('pointerup', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(); if (tdrag) tabDragEnd(); if (bdrag) barDragEnd(); drag = null; });
+window.addEventListener('pointercancel', () => { if (cdrag) endChordDrag(); if (sdrag) sectionDragEnd(true); if (tdrag) tabDragEnd(true); if (bdrag) barDragEnd(true); drag = null; });
+/* ---------- move tool: drag a bar line of an edit-page tab to widen / narrow the bar on its left (double-tap = back to normal) ---------- */
+let bdrag = null, lastBarTap = null;
+const sliceL = new WeakMap();   // layout per rendered slice (a re-render makes new slices)
+/** the bar whose right-hand bar line is under the pointer; a system's last bar line is not one (the system always fills the width) */
+function barEdgeAt(sl, e) {
+  const [si, id] = sl.dataset.tslice.split(':'), b = findTab(+si, id), svg = sl.querySelector('svg'); if (!b || !svg) return null;
+  if (!sliceL.has(sl)) sliceL.set(sl, etabLayout(b));
+  const L = sliceL.get(sl), r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, tol = e.pointerType === 'mouse' ? 6 : 14;
+  const bi = L.barPos.findIndex((p, i) => p && L.barPos[i + 1] && L.barPos[i + 1].li === p.li && Math.abs(x - p.x1) < tol && y > L.systems[p.li].stT - 6 && y < L.systems[p.li].stB + 6);
+  return bi < 0 ? null : { si: +si, id, b, L, bi, r };
+}
+function startBarDrag(e, h) {
+  const now = Date.now(), bar = h.b.bars[h.bi];
+  if (lastBarTap && lastBarTap.bar === bar && now - lastBarTap.t < 400) { lastBarTap = null; if (bar.w) { edit('barw', () => { delete bar.w; }, false); toast('ความกว้างห้องกลับเป็นค่าเดิมแล้ว'); } return; }
+  lastBarTap = { bar, t: now };
+  const p = h.L.barPos[h.bi], sy = h.L.systems[p.li], others = h.L.barPos.filter(q => q && q.li === p.li && q !== p);
+  const g = document.createElement('div'); g.className = 'bguide'; document.body.append(g);
+  // narrowest: its numbers touch; widest: every other bar of the system at its narrowest
+  bdrag = { ...h, bar, p, W: sy.x1, lo: p.min, hi: sy.x1 - others.reduce((a, q) => a + q.min, 0), Eo: others.reduce((a, q) => a + q.e, 0), g, t0: p.x1 - p.x0, top: h.r.top + sy.stT, bot: h.r.top + sy.stB };
+  barDragMove(e);
+}
+function barDragMove(e) {
+  const d = bdrag; d.t = Math.max(d.lo, Math.min(d.hi, e.clientX - d.r.left - d.p.x0));
+  Object.assign(d.g.style, { left: d.r.left + d.p.x0 + d.t + 'px', top: d.top - 8 + 'px', height: d.bot - d.top + 16 + 'px' });
+}
+function barDragEnd(cancel) {
+  const d = bdrag; bdrag = null; if (!d) return; d.g.remove();
+  if (cancel || Math.abs(d.t - d.t0) < 2) return;
+  // its share e so that e / (e + the others' shares) of the system width is t
+  const w = d.t >= d.W - 1 ? 20 : d.t * d.Eo / (d.W - d.t) / d.p.nat;
+  lastBarTap = null;
+  edit('barw', () => { d.bar.w = Math.round(Math.min(20, w) * 1000) / 1000; }, false);
+}
 /* ---------- move tool: drag one tab line (system) between the lyric lines of its own section ---------- */
 let tdrag = null;
 function startTabDrag(e, sl) {
@@ -1779,30 +1814,67 @@ const BB = (act, label, tip, cls = '', extra = '') => `<button class="bb ${cls}"
 const BI = (act, icon, fb, tip, cls = '') => BB(act, I(icon, fb), tip, 'ic ' + cls);
 function renderBar() {
   let row1 = '', row2 = '';
-  const more = () => BI('more', 'more_horiz', '⋯', 'เครื่องมือเพิ่มเติม', ui.more ? 'on' : '');
   const pasteBtn = clip ? BI('paste', 'content_paste', '📋', 'วาง|' + K_MOD + 'V') : '';
   if (sel && !sel.chordTok) {
     row1 = BI('sel-copy', 'content_copy', '⧉', 'คัดลอก|' + K_MOD + 'C', 'pri') + BI('sel-cut', 'content_cut', '✂', 'ตัด|' + K_MOD + 'X') + BI('paste', 'content_paste', '📋', 'วาง|' + K_MOD + 'V') +
       BI('sel-del', 'delete', '🗑', 'ลบ|Delete', 'warn') + BI('sel-cancel', 'close', '✕', 'ยกเลิกการคลุม|Esc') +
-      (sel.type === 'lyric' || sel.type === 'pairs' ? '<span class="bsep"></span>' + ['', ...HUES].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-keep data-act="hue" data-hue="${k}" data-tip="${k ? 'สีตัวอักษร' : 'สีปกติ'}|ส่วนที่คลุม"><span></span></button>`).join('') : '') + more();
-    if (ui.more) row2 = BI('sel-tp-', 'remove', '−', 'Transpose ส่วนที่คลุม ลงครึ่งเสียง') + BI('sel-tp+', 'add', '+', 'Transpose ส่วนที่คลุม ขึ้นครึ่งเสียง') + BB('sel-enh', '♯↔♭', 'สลับ # / b ในส่วนที่คลุม', 'mono');
+      (sel.type === 'lyric' || sel.type === 'pairs' ? '<span class="bsep"></span>' + ['', ...HUES].map(k => `<button class="bb hue-sw${k ? ' h-' + k : ''}" data-keep data-act="hue" data-hue="${k}" data-tip="${k ? 'สีตัวอักษร' : 'สีปกติ'}|ส่วนที่คลุม"><span></span></button>`).join('') : '');
   } else if (cur.row === 'chord') {
     const sk = secKey(song, cur.s), dia = sk ? diatonic(sk) : [];
     row1 = dia.map(d => `<button class="bb pad" data-keep data-chord="${esc(d.name)}" data-tip="${esc(d.name)} (${esc(d.num)})">${esc(d.name)}<small>${esc(d.num)}</small></button>`).join('') +
       (dia.length ? '<span class="bsep"></span>' : '') +
       BI('custom', 'library_add', '+C', 'คอร์ด Custom|เลือก Root · Quality · Tension · Bass') + BB('bar', '[|]', 'เส้นแบ่งห้อง', 'mono') + BB('free', '[ ]', 'พิมพ์ข้อความเองบนบรรทัดคอร์ด', 'mono') + BB('times', '[(…times)]', 'เล่นซ้ำกี่ครั้ง', 'mono') +
       songCustomChords().map(c => `<button class="bb pad cust" data-keep data-chord="${esc(c)}" data-tip="คอร์ดที่ใช้ในเพลงนี้">${esc(c)}</button>`).join('') +
-      BI('del-chord', 'delete', '✕', 'ลบคอร์ด ณ เคอร์เซอร์', 'warn') + pasteBtn + more();
-    if (ui.more) row2 = BI('left', 'chevron_left', '‹', 'เคอร์เซอร์ซ้าย|←') + BI('right', 'chevron_right', '›', 'เคอร์เซอร์ขวา|→') + BI('pull', 'arrow_back', '◂', 'ดึงคอร์ดไปซ้าย 1 ช่อง|Backspace') + BI('push', 'arrow_forward', '▸', 'ดันคอร์ดไปขวา 1 ช่อง|Space') +
-      BI('line-left', 'keyboard_double_arrow_left', '⇤', 'ขยับคอร์ดทั้งบรรทัดไปซ้าย') + BI('line-right', 'keyboard_double_arrow_right', '⇥', 'ขยับคอร์ดทั้งบรรทัดไปขวา') + BI('edge-left', 'first_page', '⇠', 'ไปหน้าคอร์ด|⌥←') + BI('edge-right', 'last_page', '⇢', 'ไปท้ายคอร์ด|⌥→');
+      BI('del-chord', 'delete', '✕', 'ลบคอร์ด ณ เคอร์เซอร์', 'warn') + pasteBtn;
   } else {
     const names = displayNames(song);
     row1 = `<div class="chiprow">${song.sections.map((s, i) => `<button class="chipsec${i === cur.s ? ' cur' : ''}" data-keep data-chip="${i}" style="--gc:${GROUP_COLOR[sectionGroup(s.name)]}" data-tip="แตะ = ไปที่ท่อน|แตะค้างแล้วลาก = สลับท่อน">${esc(names[i] || 'ไม่ระบุท่อน')}</button>`).join('')}</div>` +
-      BI('addsec-pop', 'add', '＋', 'เพิ่มท่อน') + pasteBtn + more();
-    if (ui.more) row2 = BI('left', 'chevron_left', '‹', 'เคอร์เซอร์ซ้าย|←') + BI('right', 'chevron_right', '›', 'เคอร์เซอร์ขวา|→') + BI('newline', 'keyboard_return', '↵', 'ขึ้นบรรทัดใหม่|Enter') + BI('newpair', 'add_row_below', '＋', 'แทรกคู่บรรทัดว่างด้านล่าง') + BI('bksp', 'backspace', '⌫', 'ลบถอยหลัง|Backspace');
+      BI('addsec-pop', 'add', '＋', 'เพิ่มท่อน') + pasteBtn;
   }
   bbEl.innerHTML = `<div class="bbrow">${row1}</div>` + (row2 ? `<div class="bbrow">${row2}</div>` : '');
+  renderRail();
   requestAnimationFrame(() => document.documentElement.style.setProperty('--barH', bbar.offsetHeight + 'px'));
+}
+/* left rail tools (once in ⋯): one button per group, its tools in a fly-out beside it; a group that does not fit where the caret is stays dimmed */
+const RAIL_GROUPS = {
+  cur: ['chevron_right', '›', 'เลื่อนเคอร์เซอร์', () => !sel, () => BI('left', 'chevron_left', '‹', 'เคอร์เซอร์ซ้าย|←') + BI('right', 'chevron_right', '›', 'เคอร์เซอร์ขวา|→') + (cur.row === 'chord' ? BI('edge-left', 'first_page', '⇠', 'ไปหน้าคอร์ด|⌥←') + BI('edge-right', 'last_page', '⇢', 'ไปท้ายคอร์ด|⌥→') : '')],
+  nudge: ['arrow_forward', '▸', 'ขยับคอร์ด', () => !sel && cur.row === 'chord', () => BI('pull', 'arrow_back', '◂', 'ดึงคอร์ดไปซ้าย 1 ช่อง|Backspace') + BI('push', 'arrow_forward', '▸', 'ดันคอร์ดไปขวา 1 ช่อง|Space') +
+    BI('line-left', 'keyboard_double_arrow_left', '⇤', 'ขยับคอร์ดทั้งบรรทัดไปซ้าย') + BI('line-right', 'keyboard_double_arrow_right', '⇥', 'ขยับคอร์ดทั้งบรรทัดไปขวา')],
+  line: ['keyboard_return', '↵', 'บรรทัด', () => !sel && cur.row !== 'chord', () => BI('newline', 'keyboard_return', '↵', 'ขึ้นบรรทัดใหม่|Enter') + BI('newpair', 'add_row_below', '＋', 'แทรกคู่บรรทัดว่างด้านล่าง') + BI('bksp', 'backspace', '⌫', 'ลบถอยหลัง|Backspace')],
+  seltp: ['unfold_more', '♯', 'Transpose ส่วนที่คลุม', () => sel && !sel.chordTok, () => BI('sel-tp-', 'remove', '−', 'Transpose ส่วนที่คลุม ลงครึ่งเสียง') + BI('sel-tp+', 'add', '+', 'Transpose ส่วนที่คลุม ขึ้นครึ่งเสียง') + BB('sel-enh', '♯↔♭', 'สลับ # / b ในส่วนที่คลุม', 'mono')],
+};
+let railFly = null;
+function renderRail() {
+  $('#r-tools').innerHTML = Object.entries(RAIL_GROUPS).map(([k, g]) => `<button class="rb${railFly === k ? ' on' : ''}" data-keep data-rgrp="${k}" data-tip="${esc(g[2])}"${g[3]() ? '' : ' disabled'}>${I(g[0], g[1])}</button>`).join('') +
+    `<button class="rb" data-keep data-act="dedupe" data-tip="ลบคอร์ดซ้ำที่ติดกัน และ |  ทั้งเพลง|เฉพาะท่อนที่มีเนื้อร้อง · ท่อนที่ไม่มีเนื้อร้องไม่แตะ"><b class="rtx">C C</b></button>`;
+  const f = $('#p-rfly');
+  if (railFly && !f.hidden && RAIL_GROUPS[railFly][3]()) f.innerHTML = RAIL_GROUPS[railFly][4]();
+  else if (railFly) { f.hidden = true; railFly = null; renderRail(); }
+}
+$('#r-tools').addEventListener('click', e => {
+  const b = e.target.closest('[data-rgrp]'); if (!b) return;
+  const f = $('#p-rfly'), k = b.dataset.rgrp, was = railFly === k && !f.hidden;
+  closeAllPops(); railFly = null;
+  if (!was) { railFly = k; f.innerHTML = RAIL_GROUPS[k][4](); f.hidden = false; const r = b.getBoundingClientRect(); f.style.left = r.right + 8 + 'px'; f.style.top = Math.min(r.top, innerHeight - f.offsetHeight - 8) + 'px'; }
+  renderRail();
+});
+new MutationObserver(() => { if (railFly && $('#p-rfly').hidden) { railFly = null; renderRail(); } }).observe($('#p-rfly'), { attributes: true, attributeFilter: ['hidden'] });
+/** ลบคอร์ดซ้ำ: in every section that has lyrics, a chord equal to the one before it (same section, across lines) goes, and so does every "|" */
+function dedupeChords() {
+  let n = 0;
+  const next = song.sections.map(s => {
+    if (!s.lines.some(l => l.lyrics.trim())) return null;
+    let prev = null;
+    return s.lines.map(l => [...l.chords].sort((a, b) => a.col - b.col).filter(t => {
+      if (t.text === '|') { n++; return false; }
+      if (!isChordName(t.text)) return true;
+      if (t.text === prev) { n++; return false; }
+      prev = t.text; return true;
+    }));
+  });
+  if (!n) return toast('ไม่มีคอร์ดซ้ำหรือ | ให้ลบ');
+  edit('dedupe', () => song.sections.forEach((s, si) => next[si] && s.lines.forEach((l, li) => { l.chords = next[si][li]; normalizeChords(l.chords); })), false);
+  toast(`ลบคอร์ดซ้ำและ | แล้ว ${n} ตัว`);
 }
 /* chips: tap = jump, long-press + drag = reorder */
 let chipPress = null;
@@ -1818,7 +1890,7 @@ bbEl.addEventListener('pointerup', e => { if (!chipPress) return; clearTimeout(c
    ACTIONS
    ===================================================================== */
 const ACTIONS = {
-  more: () => { ui.more = !ui.more; renderBar(); },
+  dedupe: dedupeChords,
   custom: () => openChordModal(), bar: () => insertChord('|'),
   free: async () => { const s = cur.s, l = cur.l, row = cur.row, col = cur.col; const v = await ask('ข้อความบนบรรทัดคอร์ด', 'เช่น N.C. · Riff · ↑Key', ''); if (!v) return; Object.assign(cur, { s, l, row, col }); insertChord(v); },
   times: async () => { const s = cur.s, l = cur.l, row = cur.row, col = cur.col; const v = await ask('เล่นซ้ำกี่ครั้ง?', 'เช่น 2', '2', 'numeric'); if (v == null) return; const n = parseInt(String(v).replace(/[^\d]/g, ''), 10); if (!n) return toast('ใส่จำนวนเป็นตัวเลข', true); Object.assign(cur, { s, l, row, col }); insertChord(`(${n} times)`); },
@@ -1877,7 +1949,7 @@ function openPop(id, anchor, alignRight) {
   let y = r.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#b-logo,#b-libmenu,#b-key,#b-adv,#b-pvmore,#b-vwmore,#b-vwkey,[data-act="addsec-pop"],[data-sname],[data-skey],[data-gap]')) closeAllPops(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#b-logo,#b-libmenu,#b-key,#b-adv,#b-pvmore,#b-vwmore,#b-vwkey,[data-act="addsec-pop"],[data-rgrp],[data-sname],[data-skey],[data-gap]')) closeAllPops(); });
 $('#b-logo').addEventListener('click', goBack);
 $('#b-pvmore').addEventListener('click', e => { harmTogUI(); openPop('p-pvmore', e.currentTarget, true); });
 /** ซ่อน/แสดงไลน์ประสาน menu items: only for a song whose tabs have a harmony line */
@@ -1998,7 +2070,7 @@ function buildPreview(n, width, full) {
       h += `<div class="pl${ln.chordOnly ? ' conly' : ''}">`;
       if (pre) h += ln.chordOnly ? `<span class="ck"><span class="ch">${pre}</span></span>` : `<span class="ck"><span class="ch">&nbsp;</span><span class="ly">${pre}</span></span>`;
       ln.chunks.forEach(c => {
-        h += `<span class="ck"${c.extra > 0 ? ` style="min-width:${(c.extra * 0.55).toFixed(2)}em"` : ''}><span class="ch">${c.chords.length ? c.chords.map(x => `<span class="${isChordName(x) || isBar(x) ? '' : 'tx'}">${esc(x)}</span>`).join(' ') : '&nbsp;'}</span><span class="ly">${c.text ? lyrHTML(c.text, c.g0, ln.hue, ps) : '&nbsp;'}</span></span>`;
+        h += `<span class="ck"${c.extra > 0 ? ` style="min-width:${(c.extra * 0.55).toFixed(2)}em"` : ''}><span class="ch">${c.chords.length ? c.chords.map(x => `<span class="${isChordName(x) || isBar(x) || /^\(\d+ times\)$/.test(x) ? '' : 'tx'}">${esc(x)}</span>`).join(' ') : '&nbsp;'}</span><span class="ly">${c.text ? lyrHTML(c.text, c.g0, ln.hue, ps) : '&nbsp;'}</span></span>`;
       });
       h += '</div>';
     });
@@ -2421,7 +2493,7 @@ function sanitizeTabs(t) {
   const bars = list => list.filter(x => x && Array.isArray(x.beats)).map(x => ({ ts: Array.isArray(x.ts) ? [clamp(+x.ts[0] || 4, 1, 32), DUR.includes(+x.ts[1]) ? +x.ts[1] : 4] : null,
       ...(x.rs ? { rs: true } : {}), ...(+x.re >= 2 ? { re: clamp(Math.round(+x.re), 2, 99) } : {}),
       ...(Array.isArray(x.alt) && x.alt.length ? { alt: [...new Set(x.alt.map(n => Math.round(+n)).filter(n => n >= 1 && n <= 99))].sort((a, c) => a - c) } : {}),
-      ...(+x.tempo > 0 ? { tempo: clamp(Math.round(+x.tempo), 20, 400) } : {}), ...(x.dbl ? { dbl: true } : {}), ...(x.pickup ? { pickup: true } : {}),
+      ...(+x.tempo > 0 ? { tempo: clamp(Math.round(+x.tempo), 20, 400) } : {}), ...(x.dbl ? { dbl: true } : {}), ...(+x.w > 0 ? { w: clamp(+x.w, 0.05, 20) } : {}), ...(x.pickup ? { pickup: true } : {}),
       ...(x.mark ? { mark: String(x.mark).slice(0, 40) } : {}),
       beats: x.beats.filter(Boolean).map(bt => ({ ...bt, id: String(bt.id || FFTab.id()), dur: DUR.includes(+bt.dur) ? +bt.dur : 8, dot: bt.dot === 2 ? 2 : bt.dot ? 1 : 0, tup: FFTab.TUP[bt.tup] ? +bt.tup : 0,
         notes: Array.isArray(bt.notes) ? bt.notes.filter(n => n && +n.s >= 1 && +n.s <= 6).map(n => ({ ...n, s: +n.s, f: clamp(Math.round(+n.f || 0), 0, 30) })) : [] })) })).filter(x => x.beats.length);
@@ -3356,7 +3428,8 @@ function renderView() {
   $('#vw').style.setProperty('--pvfont', THAI_FONT);
   // laid out as an A4-wide sheet, then zoomed to the screen width (same line breaks on every device)
   $('#vw').innerHTML = buildPreview(n, A4_W - 52, A4_W - 8);
-  $('#vw').style.zoom = Math.max(0.3, box.clientWidth / A4_W).toFixed(4);
+  const z = Math.max(0.3, box.clientWidth / A4_W).toFixed(4);
+  $('#vw').style.zoom = z; $('#vw').style.setProperty('--z', z);   // the end space is cut by z so it stays the same on screen
   box.scrollTop = st;
 }
 window.FFView = { refresh: renderView };

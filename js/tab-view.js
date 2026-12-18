@@ -49,7 +49,7 @@
       Systems are squeezed or stretched sideways to exactly `width` (numbers keep their size), so nothing scrolls. */
   function layout(block, opts = {}) {
     const s = opts.scale || 1, W = Math.max(200, opts.width || 700), act = opts.voice || 0;
-    const G = 12.5 * s, R = 36 * s, GAP = 14 * s, PH = opts.phrases ? 12 * s : 0;
+    const G = 10.6 * s, R = 30 * s, GAP = 14 * s, PH = opts.phrases ? 12 * s : 0;
     const voices = [{ bars: block.bars, phrases: block.phrases || [], num: 'num' }];
     if (block.harm && block.harm.bars && block.harm.bars.length) voices.push({ bars: block.harm.bars, phrases: block.harm.phrases || [], num: 'num2' });
     const two = voices.length > 1;
@@ -67,12 +67,24 @@
       const cols = times.map((t, c) => {
         const next = c + 1 < times.length ? times[c + 1] : end;
         const mw = Math.max(...per.flat().filter(o => Math.abs(o.t - t) < 1e-4).map(o => minW(o.bt, s)));
-        return { t, w: Math.max(mw, (next - t) * QW * s) };
+        return { t, mw, w: Math.max(mw, (next - t) * QW * s) };
       });
-      return { bar, bi, showTs, pre, per, cols, nat: pre + cols.reduce((a, c) => a + c.w, 0) + 6 * s + (bar.re ? 12 * s : 0) };
+      // kmin: the most this bar can be squeezed (as a share of its natural width) before numbers touch
+      return { bar, bi, showTs, pre, per, cols, kmin: Math.max(showTs ? 0.7 : 0.5, ...cols.map(c => c.mw / c.w)), nat: pre + cols.reduce((a, c) => a + c.w, 0) + 6 * s + (bar.re ? 12 * s : 0) };
     });
     const lines = splitLines(block, bars);
-    const natOf = ln => ln.reduce((a, b) => a + b.nat, 0);
+    const want = b => b.nat * Math.max(b.bar.w || 1, b.kmin), minOf = b => b.nat * b.kmin;
+    /** bar widths on one system: each bar's share (natural width × its own w) scaled to fill W, none below its minOf */
+    const fit = (ln, W) => {
+      const e = ln.map(want), M = ln.map(minOf), fix = ln.map(() => false);
+      for (;;) {
+        let rest = W, free = 0; ln.forEach((_, i) => { if (fix[i]) rest -= M[i]; else free += e[i]; });
+        const k = rest / free; let more = false;
+        if (!(k > 0) || !free) { const k2 = W / e.reduce((a, c) => a + c, 0); return e.map(v => v * k2); }   // too crowded: plain scaling
+        ln.forEach((_, i) => { if (!fix[i] && e[i] * k < M[i]) { fix[i] = true; more = true; } });
+        if (!more) return e.map((v, i) => fix[i] ? M[i] : v * k);
+      }
+    };
     // vertical layout of each system: [phrases] [marks] main staff [rhythm] ([marks] harmony staff [rhythm])
     let yAcc = 0;
     const sys = lines.map(ln => {
@@ -89,18 +101,17 @@
     let prevK = 1; const barPos = [], systems = [];
     lines.forEach((ln, li) => {
       const { top, st, bottom } = sys[li];
-      const nat = natOf(ln);
+      const E = ln.reduce((a, b) => a + want(b), 0);
       // every system fills the width; a last system shorter than the one above keeps that one's spacing
-      let k = W / nat;
-      if (li && li === lines.length - 1 && ln.length < lines[li - 1].length) k = Math.min(k, prevK);
-      prevK = k;
-      const xEnd = nat * k;
+      const Wl = li && li === lines.length - 1 && ln.length < lines[li - 1].length ? Math.min(W, E * prevK) : W;
+      const ws = fit(ln, Wl), xEnd = ws.reduce((a, c) => a + c, 0);
+      prevK = xEnd / E;
       // hit bands: main line above the middle of the gap, harmony below
       const band = v => two ? (v === 0 ? [top, st[0].stB + R * 0.6] : [st[0].stB + R * 0.6, bottom]) : [top, bottom];
       st.forEach(S => { for (let g = 1; g <= 6; g++) P.push({ t: 'L', x1: 0, y1: S.stT + (g - 1) * G, x2: xEnd, y2: S.stT + (g - 1) * G, c: 'muted', w: 1 }); });
       let x = 0;
-      ln.forEach(b => {
-        const xe = x + b.nat * k;
+      ln.forEach((b, bj) => {
+        const k = ws[bj] / b.nat, xe = x + ws[bj];
         P.push({ t: 'T', x: x + 2 * s, y: st[0].stT - 14 * s, s: String(b.bi + 1), size: 9 * s, c: 'muted', a: 's', f: 'num' });
         st.forEach((S, v) => {
           P.push({ t: 'L', x1: x, y1: S.stT, x2: x, y2: S.stB, c: 'fg', w: 1.3 });
@@ -135,7 +146,7 @@
           beatPos.set(o.bt.id, { cx, x0, x1, li, stT: S.stT, stB: S.stB, rhY: S.rhY, ly: S.ly, top, bar: b.bi, k: j, v });
           hits.push({ id: o.bt.id, v, bar: b.bi, k: j, x0, x1, cx, top: y0, bottom: y1, stT: S.stT, G });
         }));
-        barPos[b.bi] = { x0: x, x1: xe, li, y: (st[0].ly.alt || 0) - 5 * s };
+        barPos[b.bi] = { x0: x, x1: xe, li, y: (st[0].ly.alt || 0) - 5 * s, nat: b.nat, e: want(b), min: minOf(b) };
         x = xe;
       });
       st.forEach(S => P.push({ t: 'L', x1: x, y1: S.stT, x2: x, y2: S.stB, c: 'fg', w: 1.3 }));

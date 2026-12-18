@@ -86,6 +86,9 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .rb:hover{background:var(--panel2);color:var(--text)}
 .rb.on{background:var(--accent);color:var(--on-accent)}
 .rb:disabled{opacity:.3;cursor:default}
+.rtools{display:flex;flex-direction:column;align-items:center;gap:6px}
+.rtx{font:700 12px var(--mono);text-decoration:line-through}
+.rfly{display:flex;gap:6px;padding:8px;min-width:0}
 .rsep{width:26px;height:1px;background:var(--line);margin:4px 0}
 #tip{position:fixed;z-index:150;max-width:280px;background:#18181b;color:#fafafa;border:1px solid #333;border-radius:9px;padding:9px 11px;font-size:12.5px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .12s}
 #tip.show{opacity:1}
@@ -418,7 +421,7 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .sa-cnt{font:700 12px var(--mono);color:var(--accent)}
 .dr-selbar .btn{display:inline-flex;align-items:center;gap:4px;padding:0 10px}
 .vw-scroll{flex:1;min-height:0;overflow:auto;background:var(--bg);-webkit-overflow-scrolling:touch}
-#vw .pv{width:794px;margin:0;padding:22px 26px 45vh}
+#vw .pv{width:794px;margin:0;padding:22px 26px calc(45vh / var(--z,1))}
 .vw-scroll{overflow-x:hidden}
 #vw .pv-ctl{display:none!important}
 #vw .tabblk{margin-left:calc(-22px - var(--ind) * var(--lv));width:788px}   /* tabs run edge to edge (4px gap), past page margin and section indent */
@@ -428,6 +431,7 @@ html:not(.ms-ok) .ms::before{content:attr(data-fb);font:600 15px var(--thai)}
 .tabtog{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 8px 0 2px;border:1px solid var(--line2);border-radius:7px;background:var(--surface);font:700 12px var(--mono);color:var(--tab-num)}
 .tabtog .ms{font-size:18px}
 .tabsheet{position:relative}
+.bguide{position:fixed;width:2px;margin-left:-1px;background:var(--accent);z-index:60;pointer-events:none}
 .tabline{position:absolute;transform:translateY(-50%);display:flex;flex-direction:column;border-radius:8px;overflow:hidden;background:var(--accent);box-shadow:0 1px 4px var(--shadow)}
 .tabline button{width:24px;height:24px;border:0;background:none;color:var(--on-accent);font:700 17px/1 var(--mono);padding:0;cursor:pointer}
 .tabline button+button{border-top:1px solid rgba(255,255,255,.35)}
